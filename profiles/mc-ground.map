@@ -1,0 +1,7 @@
+# Local tile and native RGBA8 key for Mario Circuit (AMCP)
+lawn.png          32x32-1ceecded5de13c431cc3c21304a9c469b87f1eac6364027383c40731d2a8f5b5.png
+sand.png          64x64-3174d2abab1b530fab3a524c4d17dc09a5ed6c8806f042d4b693523a1922a8fa.png
+bank.png          32x32-3039a1688437872f98c54c5965a297092b6a970e1fa58a1cdc1ed753a34042db.png
+dirt.png          128x16-2f7f987e7060c77d3faf6ad0da4eb9c43a92fbead2bb2435dcade4cce3f8ea0f.png
+road.png          128x16-9bff8b2ec601fd43b59fa5faed47c6d8525e5186a8aed75b38c1c4585c59dbf6.png
+transition.png    128x32-55b9559b84d1f1ec1b811a644aec2d8ca0e79e9681548356e05ee1df66669ace.png

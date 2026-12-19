@@ -59,4 +59,4 @@ This is an independent project. The filenames for game textures are useful for m
 
 ## License
 
-Released under the [MIT License](LICENSE).
+The distribution license for these tools is still undecided.

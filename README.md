@@ -1,61 +1,74 @@
 # NDS Texture Tools
 
-Generate high-resolution PNG textures from C++ drawing routines, then match them to the textures a Nintendo DS emulator sees at runtime. You can run the generators, build a pack and inspect every pixel without a game, emulator or network connection.
+Use `nds-pack` to match your own PNGs to captured Nintendo DS **3D textures**. It reads a plain text map, checks the artwork and copies each tile under the filename the software renderer expects. You can package a different game or scene without editing C++.
 
-The examples were made for Mario Circuit in Mario Kart DS. Start with [the road and grass functions](src/ground.cpp) if you want to see how the textures were made. [The scenery examples](src/scenery/scenery.cpp) use CoreGraphics on macOS. [The pack builder](src/pack.cpp) also accepts your own PNGs.
+## Quick start without a game
 
-## Quick start
+You'll need CMake 3.16+, a C++17 compiler and libpng 1.6 with simplified I/O. Python 3.9+ runs the tests and the [synthetic example](examples/demo.py) using only its standard library. For a tools-only build, configure with `-DBUILD_TESTING=OFF` and skip the tests and demo.
 
-Use a C++17 compiler, CMake 3.16 or newer and libpng 1.6 with simplified I/O. Tests use Python 3.9 or newer. To build without Python, add `-DBUILD_TESTING=OFF` to the configure command and skip the test step.
-
-| Platform | Dependencies |
-| --- | --- |
-| macOS | Install the Xcode command line tools, then run `brew install cmake libpng pkgconf` |
-| Debian or Ubuntu | `sudo apt-get install build-essential cmake libpng-dev pkg-config python3` |
-
-From the repository root, build and generate six ground textures.
+On macOS, install the Xcode command line tools and run `brew install cmake libpng pkgconf`. On Debian or Ubuntu, use `sudo apt-get install build-essential cmake libpng-dev pkg-config python3`. Run these commands from the repository root.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel 2
 (cd build && ctest --output-on-failure)
-./build/nds-ground --out tiles
-./build/nds-pack build out/ground tiles profiles/mc-ground.map
-./build/nds-pack check out/ground
+python3 examples/demo.py out/demo
+./build/nds-pack catalog out/demo/captures
+./build/nds-pack build out/demo/pack out/demo/tiles out/demo/demo.map
+./build/nds-pack check out/demo/pack
 ```
 
-Open `tiles/road.png` and `tiles/lawn.png` to see the artwork. The six files in `out/ground` contain the same pixels, now named for an emulator with compatible replacement support.
+Look for `Checked 2 replacements`. Open `out/demo/demo.map` to see how two 16 × 8 checkerboards with different palettes share one 64 × 32 tile. Edit `out/demo/tiles/checks.png` and pick a fresh pack directory to try another build. The demo also requires a fresh output directory.
 
-On macOS, add five scenery textures to the same tile directory and build an eleven-texture pack.
+<details>
+<summary>Windows with Visual Studio, vcpkg and PowerShell</summary>
+
+Install the C++ desktop workload, CMake, Python and vcpkg. With `VCPKG_ROOT` pointing to your vcpkg checkout, run these commands from the repository root.
+
+```powershell
+& "$env:VCPKG_ROOT/vcpkg.exe" install libpng:x64-windows
+cmake -S . -B build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
+cmake --build build --config Release
+Push-Location build
+ctest -C Release --output-on-failure
+Pop-Location
+py -3 examples/demo.py out/demo
+./build/Release/nds-pack.exe catalog out/demo/captures
+./build/Release/nds-pack.exe build out/demo/pack out/demo/tiles out/demo/demo.map
+./build/Release/nds-pack.exe check out/demo/pack
+```
+
+</details>
+
+## Use your own artwork
+
+1. Use a compatible software renderer to capture the scene into a private directory. Run `./build/nds-pack catalog /absolute/path/to/captures` to list the native filenames.
+2. Draw your replacement in a separate `tiles` folder. Preserve the sheet layout and transparent areas. Scale both axes equally by 2, 4, 8, 16 or 32, up to 4096 pixels per axis.
+3. Save a text file named `my.map`. Each line contains a tile name, whitespace and the **full filename from the catalog**. See [Making a pack](docs/how-it-works.md#making-a-pack) for a sample row and accepted filenames.
+4. Build and check the new pack.
 
 ```sh
-./build/nds-scenery --out tiles
-./build/nds-pack build out/combined tiles profiles/mc-ground.map profiles/mc-scenery.map
-./build/nds-pack check out/combined
+./build/nds-pack build out/my-pack tiles my.map
+./build/nds-pack check out/my-pack
 ```
 
-The generators refuse to replace existing tiles unless you specify `--force`. The pack builder always requires a new output directory. You can run `--help` on any of the three commands.
+Prefer **RGBA8** for transparent tiles. WiDeScreen 1.1.1 reads indexed palette transparency but ignores the single transparent color in RGB and grayscale PNGs. The checker rejects those color keys and files larger than **64 MiB**. It warns if the mapped sheets together would exceed the **256 MiB** resident budget at four bytes per pixel. A larger pack can work when only some sheets are loaded at once. The renderer falls back to original textures when a sheet won't fit.
 
-## What the code draws
+## Capture and play
 
-| Generator | Output | Options |
-| --- | --- | --- |
-| `nds-ground` | Lawn, sand, grassy bank, dirt, asphalt and the transition between surfaces | `--style classic` or `--style deluxe` (default), `--scale 4`, `8`, `16` (default) or `32` |
-| `nds-scenery` | Water, stone, shingles, fir trees and a grass edge | macOS, fixed 16× |
+[WiDeScreen 1.1.1 build instructions](https://github.com/foxxmkds/desmume-widescreen/blob/1.1.1/TEXTURE_PACKS.md) describe the emulator feature. Select **SoftRasterizer**. OpenGL bypasses these packs, and 2D screen graphics are outside their scope.
 
-Run `./build/nds-ground --out tiles-classic --style classic` to compare the two road designs side by side. The [drawing guide](docs/how-it-works.md) follows one road tile from a coordinate through noise, paint, shadows and sampling.
+| Emulator platform | How to enable the loader |
+| --- | --- |
+| Windows | The Visual Studio projects enable texture packs by default. |
+| Linux | Configure the CLI or GTK build with Meson `-Dtexture-packs=true`. |
+| macOS | Configure the Meson interface build with `-Dtexture-packs=true`. A host program must load `libdesmume.dylib` and select software rendering. The Cocoa Xcode project lacks this option. |
 
-## Using a pack
+Before launching the emulator or host, set `NDS_TEXTURE_DUMP` to an existing, empty, **absolute** directory for private captures. Visit the scene and quit. Unset the dump variable, set `NDS_TEXTURE_PACK` to the absolute path of your built pack, then restart. A match prints the key and scale to stderr. Restart again after changes. Keep captures, game files and third-party artwork separate from the tools.
 
-The two [example maps](profiles) fit Mario Circuit in the European version of Mario Kart DS. They contain dimensions and identifiers. You need a compatible software renderer to see the results in a game. [WiDeScreen 1.1.1](https://github.com/foxxmkds/desmume-widescreen/releases/tag/1.1.1) includes texture pack support out of the box, and the companion patch for [mkdasher’s WiDeScreen 1.0.0 base](https://github.com/mkdasher/desmume-widescreen/tree/b9c7b658eb8429e6dbd087f402e6606a667cffa7) adds the same feature. In a patched build, point `NDS_TEXTURE_PACK` at the absolute path to the pack folder before launch. The unmodified 1.0.0 fork does not load these packs.
+## Optional generators
 
-For a new course, start with a private capture and a two-column mapping file. See [Making a pack](docs/how-it-works.md#making-a-pack). Different releases or palettes can change the keys.
-
-## Scope
-
-This repository contains source code, tests and mapping text. The 11 examples cover part of the recording. The character, kart, sponsor graphics, HUD, meshes, lighting and recording pipeline are outside its scope. The code draws new pixels from formulas and vector shapes. Screenshots of Mario Kart 8 Deluxe informed the palette and curb treatment. The generators do not load images from that game.
-
-This is an independent project. The filenames for game textures are useful for matching. Keep captured images, game files and any third-party art separate from the source tree.
+The [procedural examples](docs/how-it-works.md#optional-generator-examples) draw six ground textures on all platforms. A macOS generator draws five additional scenery textures. These are fixed sets of surfaces. Supply your own artwork and map for another scene.
 
 ## License
 

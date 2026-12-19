@@ -14,25 +14,67 @@ GROUND_MAP = PROFILES / "mc-ground.map"
 SCENERY_MAP = PROFILES / "mc-scenery.map"
 
 
-def run(*args, fail=False):
+def run(*args, fail=False, message=None):
     result = subprocess.run(args, capture_output=True, text=True, timeout=90)
     if result.returncode < 0 or bool(result.returncode) != fail:
         raise AssertionError(f"{args} returned {result.returncode}\n{result.stdout}\n{result.stderr}")
+    if message:
+        assert message in result.stderr, result.stderr
+    elif not fail:
+        assert "Warning:" not in result.stderr, result.stderr
     return result.stdout
 
 
-def synthetic(directory, name, size):
-    def chunk(tag, data):
-        return (struct.pack(">I", len(data)) + tag + data +
-                struct.pack(">I", zlib.crc32(tag + data)))
+def chunk(tag, data):
+    return (struct.pack(">I", len(data)) + tag + data +
+            struct.pack(">I", zlib.crc32(tag + data)))
 
-    raw = b"\x18\x74\xd0\xff" * size
+
+def synthetic(directory, name, size, color_type=6, extra=b""):
+    pixel = {0: b"\x18", 2: b"\x18\x74\xd0", 3: b"\0", 6: b"\x18\x74\xd0\xff"}[color_type]
+    raw = pixel * size
     prefix = b"\x89PNG\r\n\x1a\n"
-    header = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", size, size, 8, color_type, 0, 0, 0)
     image = zlib.compress((b"\x00" + raw) * size)
     path = directory / name
-    path.write_bytes(prefix + chunk(b"IHDR", header) + chunk(b"IDAT", image) + chunk(b"IEND", b""))
+    path.write_bytes(prefix + chunk(b"IHDR", header) + extra + chunk(b"IDAT", image) + chunk(b"IEND", b""))
     return path
+
+
+def test_loader_limits(work):
+    pack = work / "limits"
+    pack.mkdir()
+    key = f"8x8-{'0' * 64}.png"
+    for kind, transparent in [(0, b"\0\x18"), (2, b"\0\x18\0\x74\0\xd0")]:
+        synthetic(pack, key, 16, kind, chunk(b"tRNS", transparent))
+        run(PACK, "check", pack, fail=True, message="Export as RGBA")
+    palette = chunk(b"PLTE", b"\x18\x74\xd0") + chunk(b"tRNS", b"\0")
+    tile = synthetic(pack, key, 16, 3, palette)
+    run(PACK, "check", pack)
+    tile.write_bytes(tile.read_bytes()[:-12])
+    run(PACK, "check", pack, fail=True, message="end chunk")
+
+    # Sparse padding after IEND exercises the inclusive file limit.
+    tile = synthetic(pack, key, 16)
+    with tile.open("r+b") as output:
+        output.truncate(64 * 1024**2)
+        run(PACK, "check", pack)
+        output.truncate(64 * 1024**2 + 1)
+    run(PACK, "check", pack, fail=True, message="64 MiB")
+    profile = work / "limits.map"
+    profile.write_text(f"{key} {key}\n")
+    out = work / "oversize"
+    run(PACK, "build", out, pack, profile, fail=True, message="64 MiB")
+    assert not out.exists()
+
+    # Count decoded RGBA8 bytes once per key, even for one shared gray tile.
+    synthetic(work, "large.png", 4096, 0)
+    rows = [f"large.png 128x128-{i:064x}.png\n" for i in range(5)]
+    profile.write_text("".join(rows[:4]))
+    run(PACK, "build", work / "at-budget", work, profile)
+    profile.write_text("".join(rows))
+    run(PACK, "build", out, work, profile, message="256 MiB")
+    run(PACK, "check", out, message="256 MiB")
 
 
 def test(work):
@@ -95,3 +137,4 @@ def test(work):
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         test(Path(temp))
+        test_loader_limits(Path(temp))

@@ -2,6 +2,7 @@
 #include <png.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -10,12 +11,14 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
 namespace fs = std::filesystem;
 using Error = std::runtime_error;
 using Plan = std::map<std::string, fs::path>;
+constexpr std::uint64_t MiB = 1024 * 1024;
 
 constexpr char usage[] =
     "nds-pack build OUTPUT_DIR TILES_DIR MAP [MAP ...]\n"
@@ -46,15 +49,47 @@ struct Image {
     Image& operator=(const Image&) = delete;
 };
 
-unsigned inspect(const fs::path& file, const std::string& key, bool native) {
+// libpng can finish reading pixels without an IEND. WiDeScreen 1.1.1 requires
+// the complete chunk and only implements tRNS transparency for palette PNGs.
+void checkChunks(const std::vector<png_byte>& png, const fs::path& file, bool indexed) {
+    for (std::size_t offset = 8; offset + 12 <= png.size();) {
+        const auto length = png_get_uint_32(png.data() + offset);
+        if (length > png.size() - offset - 12) break;
+        const std::string_view type(reinterpret_cast<const char*>(png.data() + offset + 4), 4);
+        if (type == "IEND") {
+            if (length == 0) return;
+            break;
+        }
+        if (type == "tRNS" && !indexed)
+            throw Error("Unsupported color-key transparency in " + file.string() +
+                        ". Export as RGBA with an alpha channel.");
+        offset += 12 + length;
+    }
+    throw Error("Missing or incomplete PNG end chunk in " + file.string());
+}
+
+struct Sheet {
+    unsigned scale;
+    std::uint64_t decodedBytes;
+};
+
+Sheet inspect(const fs::path& file, const std::string& key, bool native) {
     const auto src = nativeSize(key);
     if (!fs::is_regular_file(fs::symlink_status(file)))
         throw Error("Expected a regular PNG file at " + file.string());
 
+    const auto bytes = fs::file_size(file);
+    if (bytes > 64 * MiB) throw Error("PNG exceeds the 64 MiB limit at " + file.string());
+    std::vector<png_byte> data(bytes);
+    std::ifstream input(file, std::ios::binary);
+    if (!input.read(reinterpret_cast<char*>(data.data()), bytes))
+        throw Error("Cannot read " + file.string());
+
     Image png;
     auto& image = png.value;
-    if (!png_image_begin_read_from_file(&image, file.string().c_str()))
+    if (!png_image_begin_read_from_memory(&image, data.data(), data.size()))
         throw Error("Cannot open " + file.string() + " (" + image.message + ")");
+    checkChunks(data, file, image.format & PNG_FORMAT_FLAG_COLORMAP);
     const unsigned k = image.width / src.width;
     const bool allowed = native ? k == 1 : (k == 2 || k == 4 || k == 8 || k == 16 || k == 32);
     if (!allowed || image.width > 4096 || image.height > 4096 ||
@@ -66,7 +101,13 @@ unsigned inspect(const fs::path& file, const std::string& key, bool native) {
     std::vector<png_byte> pixels(PNG_IMAGE_SIZE(image));
     if (!png_image_finish_read(&image, nullptr, pixels.data(), 0, nullptr))
         throw Error("Cannot decode " + file.string() + " (" + image.message + ")");
-    return k;
+    return {k, pixels.size()};
+}
+
+void warnBudget(std::uint64_t bytes) {
+    if (bytes > 256 * MiB)
+        std::cerr << "Warning: these sheets exceed the 256 MiB budget if all are resident "
+                     "at once. The renderer may fall back to original textures.\n";
 }
 
 void readMap(Plan& plan, const fs::path& tiles, const fs::path& path) {
@@ -98,10 +139,13 @@ void build(int argc, char** argv) {
         throw Error("Choose a new output directory. Already exists at " + out.string());
     Plan plan;
     for (int i = 4; i < argc; ++i) readMap(plan, argv[3], argv[i]);
+    std::uint64_t total = 0;
     for (const auto& [key, file] : plan) {
-        const auto scale = inspect(file, key, false);
+        const auto [scale, bytes] = inspect(file, key, false);
+        total += bytes;
         std::cout << file.filename().string() << "  " << scale << "x  " << key << '\n';
     }
+    warnBudget(total);
     // Only mapped files may enter a pack, even if tiles contains other files.
     if (!fs::create_directories(out)) throw Error("Cannot create " + out.string());
     try {
@@ -120,13 +164,18 @@ void check(const fs::path& folder, bool native) {
     }
     if (paths.empty()) throw Error("No textures in " + folder.string());
     std::sort(paths.begin(), paths.end());
+    std::uint64_t total = 0;
     for (const auto& path : paths) {
         const auto key = path.filename().string();
-        const auto scale = inspect(path, key, native);
+        const auto [scale, bytes] = inspect(path, key, native);
+        total += bytes;
         if (native) std::cout << key << '\n';
         else std::cout << scale << "x  " << key << '\n';
     }
-    if (!native) std::cout << "Checked " << paths.size() << " replacements\n";
+    if (!native) {
+        warnBudget(total);
+        std::cout << "Checked " << paths.size() << " replacements\n";
+    }
 }
 } // namespace
 

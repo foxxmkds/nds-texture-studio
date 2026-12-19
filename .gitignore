@@ -1,0 +1,27 @@
+# Build and generated material
+/build*/
+/out/
+/pack/
+/tiles/
+/captures/
+private/
+*.png
+*.jpg
+*.webp
+*.zip
+*.exe
+*.o
+*.a
+*.so
+*.dylib
+*.mp4
+*.bin
+*.nds
+*.dsv
+*.dst
+*.sav
+*.bk2
+*.pcm
+*.log
+.DS_Store
+__pycache__/

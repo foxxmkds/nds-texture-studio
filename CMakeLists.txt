@@ -1,0 +1,37 @@
+cmake_minimum_required(VERSION 3.16)
+project(nds_texture_tools VERSION 0.1.0 LANGUAGES CXX)
+
+# On macOS an older framework header can shadow a newer Homebrew library.
+# Prefer the headers and libraries from a single pkg-config installation.
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+  pkg_check_modules(PNG16 QUIET IMPORTED_TARGET libpng>=1.6)
+endif()
+if(TARGET PkgConfig::PNG16)
+  set(texture_png PkgConfig::PNG16)
+else()
+  find_package(PNG 1.6 REQUIRED)
+  set(texture_png PNG::PNG)
+endif()
+function(texture_tool name source)
+  add_executable(${name} ${source})
+  target_compile_features(${name} PRIVATE cxx_std_17)
+  target_link_libraries(${name} PRIVATE ${texture_png})
+  install(TARGETS ${name} RUNTIME DESTINATION bin)
+endfunction()
+
+texture_tool(nds-ground src/ground.cpp)
+texture_tool(nds-pack src/pack.cpp)
+set(test_programs "$<TARGET_FILE:nds-ground>" "$<TARGET_FILE:nds-pack>")
+if(APPLE)
+  texture_tool(nds-scenery src/scenery/scenery.cpp)
+  target_link_libraries(nds-scenery PRIVATE "-framework CoreGraphics")
+  list(APPEND test_programs "$<TARGET_FILE:nds-scenery>")
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+  find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+  add_test(NAME texture-workflow
+           COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/tests/workflow.py" ${test_programs})
+endif()

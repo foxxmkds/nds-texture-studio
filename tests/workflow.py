@@ -9,7 +9,8 @@ import zlib
 
 GROUND, PACK = sys.argv[1:3]
 SCENERY = sys.argv[3] if len(sys.argv) > 3 else None
-PROFILES = Path(__file__).resolve().parents[1] / "profiles"
+ROOT = Path(__file__).resolve().parents[1]
+PROFILES = ROOT / "profiles"
 GROUND_MAP = PROFILES / "mc-ground.map"
 SCENERY_MAP = PROFILES / "mc-scenery.map"
 
@@ -39,6 +40,23 @@ def synthetic(directory, name, size, color_type=6, extra=b""):
     path = directory / name
     path.write_bytes(prefix + chunk(b"IHDR", header) + extra + chunk(b"IDAT", image) + chunk(b"IEND", b""))
     return path
+
+
+def test_demo(work):
+    demo = work / "demo"
+    script = ROOT / "examples" / "demo.py"
+    run(sys.executable, script, demo)
+    run(sys.executable, script, demo, fail=True)
+    keys = run(PACK, "catalog", demo / "captures").splitlines()
+    assert len(set(keys)) == 2 and all(key.startswith("16x8-") for key in keys)
+    tiles = demo / "tiles"
+    pack = demo / "pack"
+    run(PACK, "build", pack, tiles, demo / "demo.map")
+    assert sorted(p.name for p in pack.iterdir()) == keys
+    for key in keys:
+        assert (pack / key).read_bytes() == (tiles / "checks.png").read_bytes()
+    output = run(PACK, "check", pack)
+    assert output.count("4x  ") == 2 and "Checked 2 replacements" in output
 
 
 def test_loader_limits(work):
@@ -136,5 +154,6 @@ def test(work):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
+        test_demo(Path(temp))
         test(Path(temp))
         test_loader_limits(Path(temp))

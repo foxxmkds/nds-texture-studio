@@ -1,0 +1,19 @@
+{
+  "name": "nds-texture-studio",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+  },
+  "dependencies": {
+    "fast-png": "^8.0.0",
+    "fflate": "^0.8.4"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2"
+  },
+  "engines": {
+    "node": ">=22.18.0"
+  }
+}

@@ -3,15 +3,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "test:browser": "node --experimental-strip-types --test tests/browser/*.test.mjs"
   },
   "dependencies": {
     "fast-png": "^8.0.0",
-    "fflate": "^0.8.4"
+    "fflate": "^0.8.4",
+    "onnxruntime-web": "1.31.1"
   },
   "devDependencies": {
-    "typescript": "^7.1.2"
+    "playwright-core": "1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "8.4.4"
   },
   "engines": {
     "node": ">=22.18.0"

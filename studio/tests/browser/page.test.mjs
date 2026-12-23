@@ -1,0 +1,721 @@
+// Drives the built page in real browsers. Run `npm run build` first. BROWSERS=firefox limits it to one, ONLY='own images' to some tests.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import http from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import * as ort from 'onnxruntime-web/wasm'
+import * as playwright from 'playwright-core'
+import { buildNitro3d, buildRom, buildSyntheticRom, buildTex0, paletteBytes } from '../build-rom.mjs'
+import { gameVariants, groupOf, sharedGroup } from '../../src/mkds.ts'
+import { encodeTexture, readPng, readZip } from '../../src/pack.ts'
+import { readRom } from '../../src/rom.ts'
+import { models, upscale } from '../../src/scale.ts'
+import { extractTextures } from '../../src/textures.ts'
+import { serve } from './serve.mjs'
+
+const browsers = (process.env.BROWSERS ?? 'chromium,firefox,webkit').split(',')
+const nds = buffer => ({ name: 'game.nds', mimeType: 'application/octet-stream', buffer: Buffer.from(buffer) })
+const { rom } = buildSyntheticRom()
+
+async function texturesOf(bytes) {
+  const contents = readRom(bytes)
+  return (await extractTextures(contents.files, groupOf, sharedGroup, gameVariants(contents))).textures
+}
+
+// The same code and model outside the browser say what the pack must hold.
+const expected = new Map()
+async function expect(choice) {
+  if (!expected.has(choice)) expected.set(choice, (async () => {
+    ort.env.wasm.numThreads = 1
+    const { file, padding } = models[choice]
+    const session = await ort.InferenceSession.create(fs.readFileSync(path.join(import.meta.dirname, '../../public/models', file)))
+    const run = async (pixels, width, height) => {
+      const { result } = await session.run({ pixels: new ort.Tensor('float32', pixels, [1, 3, height, width]) })
+      return result.data
+    }
+    const scaled = new Map()
+    for (const t of await texturesOf(rom)) scaled.set(t.key, { groups: t.groups, ...await upscale(t, padding, run) })
+    return scaled
+  })())
+  return expected.get(choice)
+}
+
+function assertPack(zip, scaled, groups) {
+  const files = readZip(zip)
+  const wanted = [...scaled].filter(([, t]) => t.groups.some(g => groups.includes(g)))
+  assert.ok(wanted.length > 0)
+  assert.deepEqual(Object.keys(files).sort(), wanted.map(([key]) => key).sort())
+  for (const [key, want] of wanted) {
+    const { width, height, data } = readPng(key, files[key], false)
+    assert.deepEqual([width, height], [want.width, want.height])
+    let off = 0
+    for (let i = 0; i < data.length; i++) {
+      const delta = Math.abs(data[i] - want.data[i])
+      off = Math.max(off, i % 4 === 3 ? delta * 255 : delta)
+    }
+    assert.ok(off <= 1, `${key} differs by ${off}`)
+  }
+}
+
+for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
+  const browser = await playwright[name].launch(name === 'chromium' && !process.env.CI ? { channel: 'chrome' } : {})
+  t.after(() => browser.close())
+  const run = (title, body) => (new RegExp(process.env.ONLY ?? '').test(title) ? t.test(title, body) : undefined)
+
+  // Playwright's WebKit can misplace and stretch mouse positions on a Mac. Two clicks measure that, so it can be corrected.
+  const blank = await (await browser.newContext()).newPage()
+  await blank.evaluate(() => { window.seen = []; addEventListener('mousedown', e => seen.push([e.clientX, e.clientY]), true) })
+  for (const at of [100, 600]) await blank.mouse.click(at, at)
+  await blank.waitForFunction(() => window.seen.length === 2)
+  const [from, to] = await blank.evaluate(() => window.seen)
+  await blank.context().close()
+  const exact = Math.hypot(from[0] - 100, from[1] - 100, to[0] - 600, to[1] - 600) < 2
+  const aim = (wanted, axis) => 100 + (wanted - from[axis]) * 500 / (to[axis] - from[axis])
+  if (!exact) t.diagnostic(`the mouse lands at ${from} instead of 100,100 here and is corrected`)
+  async function click(locator, { at = 0.5, clickCount = 1 } = {}) {
+    await locator.waitFor()
+    await locator.evaluate(async e => { while (e.disabled) await new Promise(r => setTimeout(r, 20)) })
+    await locator.scrollIntoViewIfNeeded()
+    const box = await locator.boundingBox()
+    if (exact) return locator.click({ position: { x: box.width * at, y: box.height / 2 }, clickCount })
+    await locator.page().mouse.click(aim(box.x + box.width * at, 0), aim(box.y + box.height / 2, 1), { clickCount })
+  }
+  async function set(locator, checked) {
+    if (await locator.isChecked() !== checked) await click(locator)
+    assert.equal(await locator.isChecked(), checked)
+  }
+
+  /**
+   * A fresh visit. Every request and every page error is kept. When the test ends, the page must not have asked for
+   * anything after `ready`, whatever the test did. `tampers` is for tests that send requests themselves.
+   */
+  async function visit(t, { tampers, answer, ...options } = {}) {
+    const site = await serve({ answer })
+    const context = await browser.newContext({ acceptDownloads: true, ...options })
+    const requests = []
+    const problems = []
+    context.on('request', r => { if (!r.url().startsWith('blob:')) requests.push({ method: r.method(), url: r.url() }) })
+    context.setDefaultTimeout(12_000)
+    const page = await context.newPage()
+    page.on('pageerror', e => problems.push(String(e)))
+    page.on('console', m => { if (m.type() === 'error') problems.push(m.text()) })
+    const seen = () => [...requests.map(r => `${r.method} ${r.url}`), ...site.requests].filter(r => !r.endsWith('/icon.svg')) // The tab icon may come late.
+    const visited = { site, context, page, requests, problems }
+    marks.set(page, () => { visited.atReady ??= seen() })
+    t.after(async () => {
+      const after = seen()
+      await context.close()
+      await site.close().catch(() => {})
+      if (tampers) return
+      assert.ok(visited.atReady, 'this test never waited for Ready')
+      assert.deepEqual(after.filter(r => !visited.atReady.includes(r) || after.indexOf(r) !== after.lastIndexOf(r)), [], 'a request was made after Ready')
+      assert.deepEqual(problems, [])
+    })
+    await page.goto(site.url)
+    const goOffline = async () => { await context.setOffline(true); await site.close() }
+    return Object.assign(visited, { goOffline })
+  }
+  const marks = new Map()
+  const ready = async page => {
+    await page.getByRole('status').getByText('Ready', { exact: true }).waitFor({ timeout: 30_000 })
+    marks.get(page)()
+    await page.getByText('4×', { exact: true }).waitFor({ timeout: 30_000 }) // The first texture is on the stage.
+  }
+  const choose = (page, file) => page.getByLabel('Choose your .nds file').setInputFiles(file)
+  const loaded = page => page.getByRole('heading', { name: 'Mario Kart DS', exact: true }).waitFor()
+  const course = (page, name) => page.getByRole('checkbox', { name: new RegExp(`^${name}, `) })
+  async function openCup(page, name) {
+    const cup = page.getByRole('button', { name: new RegExp(`^${name}`), expanded: false })
+    await click(cup)
+  }
+  /** Drops files as the system would. `on` is where. */
+  async function drop(page, on, files) {
+    const transfer = await page.evaluateHandle(files => {
+      const list = new DataTransfer()
+      for (const [name, bytes] of files) list.items.add(new File([new Uint8Array(bytes)], name))
+      return list
+    }, files.map(([name, bytes]) => [name, [...bytes]]))
+    for (const type of ['dragenter', 'dragover', 'drop']) await page.locator(on).first().dispatchEvent(type, { dataTransfer: transfer })
+  }
+  const create = page => page.getByRole('button', { name: 'Create texture pack' })
+  async function save(page) {
+    const link = page.getByRole('link', { name: /^Save texture pack/ })
+    await link.waitFor({ timeout: 60_000 })
+    const [download] = await Promise.all([page.waitForEvent('download'), click(link)])
+    return { file: download.suggestedFilename(), zip: new Uint8Array(fs.readFileSync(await download.path())) }
+  }
+
+  /** The colours on the stage right of the kerb, with the kerb moved to `at` percent. */
+  async function pixels(page, at) {
+    await page.getByRole('slider').fill(String(at))
+    return page.evaluate(() => {
+      const canvas = document.querySelector('.stage-canvas')
+      const { width, height } = canvas
+      return [...canvas.getContext('2d').getImageData(width / 4, height / 4, width / 2, height / 2).data]
+    })
+  }
+  const distance = (a, b) => a.reduce((sum, v, i) => sum + Math.abs(v - b[i]), 0) / a.length
+
+  await run('makes a pack with each model, without any request after Ready', async t => {
+    const { site, page, requests, goOffline } = await visit(t)
+    await ready(page)
+    await goOffline()
+    await choose(page, nds(rom))
+    await click(create(page))
+    const best = await save(page)
+    assert.equal(best.file, 'mario-kart-ds-best-quality-4x.zip')
+    assertPack(best.zip, await expect('quality'), ['Mario Circuit', sharedGroup])
+    await page.getByText(`${Object.keys(readZip(best.zip)).length} textures: ${sharedGroup}, Mario Circuit`).waitFor()
+    await click(page.getByText('1 texture or file was skipped while reading the ROM'))
+    await page.getByRole('listitem').filter({ hasText: 'no_palette_tex' }).waitFor()
+
+    await set(page.getByRole('radio', { name: /^Fast/ }), true)
+    await openCup(page, 'Mushroom Cup')
+    await set(course(page, "Luigi's Mansion"), true)
+    await openCup(page, 'Star Cup')
+    await set(course(page, 'Mario Circuit'), false)
+    await click(create(page))
+    const fast = await save(page)
+    assert.equal(fast.file, 'mario-kart-ds-fast-4x.zip')
+    assertPack(fast.zip, await expect('fast'), ["Luigi's Mansion", sharedGroup])
+
+    for (const { method, url } of requests) {
+      assert.equal(method, 'GET')
+      assert.ok(url.startsWith(site.url), url)
+    }
+    assert.ok(site.requests.length >= 5)
+    for (const line of site.requests) assert.match(line, /^GET \/studio\//)
+  })
+
+  await run('shows what each model really does', async t => {
+    const { page } = await visit(t)
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    const original = await pixels(page, 100)
+    const best = await pixels(page, 0)
+    // Different from the original, but the same picture at full strength.
+    assert.ok(distance(original, best) > 0.5 && distance(original, best) < 20, `distance ${distance(original, best)}`)
+    await set(page.getByRole('radio', { name: /^Fast/ }), true)
+    await ready(page)
+    const fast = await pixels(page, 0)
+    assert.ok(distance(best, fast) > 0.05, 'the picture did not change with the model')
+    assert.ok(distance(original, fast) < 20)
+  })
+
+  await run('recovers when the upscaler does not load', async t => {
+    let broken = true
+    const { page, problems } = await visit(t, { tampers: true, answer(pathname, res) {
+      if (!broken || !pathname.endsWith(models.fast.file)) return false
+      res.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'max-age=600' }).end('<h1>Please log in</h1>')
+      return true
+    } })
+    await page.getByRole('status').getByText('The upscaler could not be loaded.').waitFor()
+    await page.waitForTimeout(500) // Other downloads must not overwrite the message.
+    assert.equal(await page.getByRole('status').getByText('The upscaler could not be loaded.').count(), 1)
+    broken = false
+    await click(page.getByRole('button', { name: 'Try again' }))
+    await ready(page)
+    assert.deepEqual(problems.filter(p => !p.includes('arrived damaged') && p !== 'Error'), [])
+  })
+
+  await run('shows a stopped worker where the visitor can see it', async t => {
+    const { page, problems } = await visit(t, { tampers: true, viewport: { width: 1280, height: 640 } })
+    await page.evaluate(() => {
+      const post = Worker.prototype.postMessage
+      Worker.prototype.postMessage = function (message, ...rest) {
+        if (window.crash === 'memory' && message.scale) return void setTimeout(() => this.dispatchEvent(new MessageEvent('message', { data: { name: 'Error', error: 'failed to call OrtRun(). std::bad_alloc' } })))
+        if (window.crash && message.scale) return void setTimeout(() => this.dispatchEvent(new ErrorEvent('error', { message: 'killed', cancelable: true })))
+        return post.call(this, message, ...rest)
+      }
+    })
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    await page.evaluate(() => { window.crash = true; scrollTo(0, 1e6) })
+    await create(page).focus()
+    await page.keyboard.press('Enter')
+    const alert = page.getByRole('alert').getByText('The browser stopped the upscaler')
+    await alert.waitFor()
+    const box = await alert.boundingBox()
+    assert.ok(box.y >= 0 && box.y + box.height <= 640, `the message is at ${box.y}`)
+    await page.waitForFunction(() => document.activeElement?.textContent.trim() === 'Create texture pack')
+    await page.evaluate(() => { window.crash = false })
+    await page.keyboard.press('Enter')
+    await page.getByRole('heading', { name: 'Your texture pack is ready' }).waitFor({ timeout: 60_000 })
+    assert.equal(await alert.count(), 0)
+
+    // Opening a course shows one of its textures. A failed preview says so, and a click on that texture tries again.
+    await openCup(page, 'Mushroom Cup')
+    await page.evaluate(() => { window.crash = 'memory' })
+    await click(page.getByRole('button', { name: /^Luigi's Mansion/ }))
+    const thumb = page.locator('.tile:has(:checked)')
+    await page.getByText('4×, failed').waitFor()
+    await alert.waitFor()
+    await page.evaluate(() => { window.crash = false })
+    await click(thumb)
+    await ready(page)
+    assert.equal(await alert.count(), 0)
+    assert.deepEqual(problems, [])
+  })
+
+  await run('does not mix two files', async t => {
+    const { page } = await visit(t)
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    // While a file is read, no pack can start. A file that is refused ends that state.
+    const states = await page.evaluate(async () => {
+      const input = document.querySelector('#rom-input'), button = document.querySelector('#create-pack')
+      const give = bytes => {
+        const list = new DataTransfer()
+        list.items.add(new File([bytes], 'x.nds'))
+        input.files = list.files
+        input.dispatchEvent(new Event('change', { bubbles: true }))
+      }
+      const until = async test => { while (!test()) await new Promise(r => setTimeout(r)) }
+      give(new Uint8Array(60e6))
+      const during = button.disabled // At once, also before the first bytes have arrived.
+      give(new Uint8Array([0x50, 0x4b, 3, 4]))
+      await until(() => document.querySelector('#alert').textContent.includes('ZIP'))
+      return { during, after: button.disabled, reading: document.body.classList.contains('is-reading') }
+    })
+    assert.deepEqual(states, { during: true, after: false, reading: false })
+  })
+
+  await run('blocks requests to other sites, also from inside a worker', async t => {
+    const html = fs.readFileSync(path.join(import.meta.dirname, '../../dist/index.html'), 'utf8')
+    const policy = "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; style-src 'self'; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'"
+    assert.match(html, /^<!doctype html>\s*<html lang="en">\s*<head>\s*<meta charset="UTF-8">\s*<meta http-equiv="Content-Security-Policy"/i)
+    assert.ok(html.includes(`content="${policy}"`), 'the policy was changed')
+
+    const arrived = []
+    const outside = http.createServer((req, res) => {
+      arrived.push(req.url)
+      res.writeHead(200, { 'access-control-allow-origin': '*', 'content-type': 'text/javascript' }).end('0')
+    })
+    outside.on('upgrade', (req, socket) => { arrived.push(req.url); socket.destroy() })
+    await new Promise(resolve => outside.listen(0, '127.0.0.1', resolve))
+    t.after(() => { outside.close(); outside.closeAllConnections() })
+    const other = `127.0.0.1:${outside.address().port}`
+    const attempts = async ([other, own]) => {
+      const tried = p => p.then(() => 'sent', () => 'blocked')
+      const socket = () => new Promise((resolve, reject) => {
+        const ws = new WebSocket(`ws://${other}/socket`)
+        ws.onopen = resolve
+        ws.onerror = reject
+      })
+      const xhr = () => new Promise((resolve, reject) => {
+        const x = new XMLHttpRequest()
+        x.onload = resolve
+        x.onerror = reject
+        x.open('GET', `http://${other}/xhr`)
+        x.send()
+      })
+      return {
+        fetch: await tried(fetch(`http://${other}/fetch`)),
+        post: await tried(fetch(`http://${other}/post`, { method: 'POST', body: 'x', mode: 'no-cors' })),
+        xhr: await tried(xhr()),
+        socket: await tried((async () => socket())()),
+        own: own && await tried(fetch(own).then(r => { if (!r.ok) throw Error() })),
+      }
+    }
+
+    const { site, page } = await visit(t, { tampers: true })
+    await ready(page)
+    const [worker] = page.workers()
+    assert.ok(worker, 'no worker is running')
+    const blocked = { fetch: 'blocked', post: 'blocked', xhr: 'blocked', socket: 'blocked', own: 'sent' }
+    assert.deepEqual(await worker.evaluate(attempts, [other, `${site.url}icon.svg`]), blocked)
+    assert.deepEqual(await page.evaluate(attempts, [other, `${site.url}icon.svg`]), blocked)
+    assert.deepEqual(arrived, [])
+
+    // Without the policy the same requests do arrive, so the check above means something.
+    const plain = await (await browser.newContext()).newPage()
+    await plain.goto(`http://${other}/`)
+    arrived.length = 0
+    await plain.evaluate(attempts, [other, undefined])
+    await plain.context().close()
+    assert.deepEqual(arrived.filter(url => url !== '/favicon.ico').sort(), ['/fetch', '/post', '/socket', '/xhr'])
+  })
+
+  await run('explains files it cannot use, and recovers', async t => {
+    const { page } = await visit(t)
+    await ready(page)
+    const alert = page.getByRole('alert')
+    await choose(page, nds([0x50, 0x4b, 3, 4, ...new Uint8Array(500)]))
+    await alert.getByText('This is a ZIP file.').waitFor()
+    await choose(page, nds(new Uint8Array(4096)))
+    await alert.getByText('This file could not be read as a DS game.').waitFor()
+    await choose(page, nds(buildRom({ files: [{ path: 'data/empty.bin', bytes: new Uint8Array(8) }] })))
+    await alert.getByText('No 3D textures were found').waitFor()
+    await choose(page, nds(rom))
+    await loaded(page)
+    assert.equal((await alert.allTextContents()).join('').trim(), '')
+  })
+
+  await run('takes a dropped file and other games', async t => {
+    const texels = Uint8Array.from({ length: 32 }, (_, i) => i * 7)
+    const palette = paletteBytes(Array.from({ length: 16 }, (_, i) => i * 1057))
+    const tex = buildNitro3d('BTX0', [buildTex0({
+      textures: [{ name: 'tile', width: 8, height: 8, format: 3, c0: 0, texels }],
+      palettes: [{ name: 'guess_a', data: palette }, { name: 'tile', data: palette }],
+    })])
+    const other = buildRom({ title: 'OTHERGAME', code: 'ZZZE', files: [{ path: 'data/a.nsbtx', bytes: tex }] })
+    const { page } = await visit(t)
+    await ready(page)
+    await drop(page, 'body', [['other.nds', other]])
+    await page.getByText('We found 1 texture in this game. Some may be missing').waitFor()
+    await page.getByText('OTHERGAME').first().waitFor()
+    await ready(page)
+    await set(page.getByRole('radio', { name: /^Fast/ }), true)
+    await click(create(page))
+    const { file, zip } = await save(page)
+    assert.equal(file, 'ds-zzze-fast-4x.zip')
+    assert.equal(Object.keys(readZip(zip)).length, 1)
+    await page.getByText('1 texture has guessed colours.').waitFor()
+  })
+
+  await run('cancels, then starts again', async t => {
+    const { page } = await visit(t)
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    const cancel = page.getByRole('button', { name: 'Cancel' })
+    const asksBeforeLeaving = () => page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })))
+    // Cancel appears where Create was. A double click or a held key must not press both.
+    await click(create(page), { at: 0.7, clickCount: 2 })
+    await cancel.waitFor()
+    await page.waitForTimeout(100)
+    assert.equal(await cancel.isVisible(), true)
+    assert.equal(await asksBeforeLeaving(), true)
+    await click(cancel)
+    await create(page).focus()
+    for (let i = 0; i < 4; i++) await page.keyboard.down('Enter')
+    await page.keyboard.up('Enter')
+    assert.equal(await cancel.isVisible(), true)
+    await click(cancel)
+    await page.getByText('Cancelled. Nothing was saved.').first().waitFor({ timeout: 2000 })
+    assert.equal(await page.getByRole('link', { name: /^Save texture pack/ }).count(), 0)
+    assert.equal(await asksBeforeLeaving(), false)
+    await click(create(page))
+    await page.getByRole('link', { name: /^Save texture pack/ }).waitFor({ timeout: 60_000 })
+    assert.equal(await asksBeforeLeaving(), true)
+    assertPack((await save(page)).zip, await expect('quality'), ['Mario Circuit', sharedGroup])
+    assert.equal(await asksBeforeLeaving(), false)
+    await click(page.getByRole('button', { name: 'Clear' }))
+    assert.equal(await create(page).isDisabled(), true)
+    await page.getByText('Tick at least one course').waitFor()
+  })
+
+  await run('keeps the cups closed and says what is in them', async t => {
+    const { page } = await visit(t)
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    assert.equal(await page.getByRole('button', { expanded: true }).count(), 0)
+    assert.equal(await course(page, 'Mario Circuit').count(), 0)
+    const star = page.getByRole('button', { name: /^Star Cup/ })
+    assert.match(await star.innerText(), /^Star Cup\s+1 of 1$/)
+    // With a second course in the cup, it names the one that is chosen.
+    const renamed = Buffer.from(rom)
+    const at = renamed.indexOf('mansion_course')
+    assert.ok(at > 0 && renamed.indexOf('mansion_course', at + 1) < 0)
+    renamed.write('airship_course', at)
+    await choose(page, nds(renamed))
+    await page.getByRole('button', { name: /^Mushroom Cup/ }).waitFor({ state: 'detached' })
+    assert.match(await star.innerText(), /^Star Cup\s+1 of 2\s+Mario Circuit$/)
+    await click(star)
+    assert.match(await star.innerText(), /^Star Cup\s+1 of 2$/)
+    await choose(page, nds(rom))
+    const all = page.getByRole('checkbox', { name: 'All of Mushroom Cup' })
+    await set(all, true)
+    await openCup(page, 'Mushroom Cup')
+    assert.equal(await course(page, "Luigi's Mansion").isChecked(), true)
+    await set(course(page, "Luigi's Mansion"), false)
+    assert.equal(await all.isChecked(), false)
+    // A click on the name shows the textures and leaves the pack as it is.
+    await click(page.getByRole('button', { name: /^Luigi's Mansion/ }))
+    await page.getByRole('heading', { name: "Luigi's Mansion", exact: true }).waitFor()
+    assert.equal(await course(page, "Luigi's Mansion").isChecked(), false)
+    await click(page.getByRole('button', { name: 'Help' }))
+    await page.getByRole('heading', { name: 'Which emulator do I need?' }).waitFor()
+    const box = await page.getByRole('dialog').boundingBox()
+    await page.getByRole('dialog').dispatchEvent('pointerdown', { clientX: box.x + 5, clientY: box.y + 5 })
+    await page.getByRole('dialog').dispatchEvent('click', { clientX: box.x + 5, clientY: box.y + 5, detail: 1 })
+    assert.equal(await page.getByRole('heading', { name: 'Which emulator do I need?' }).count(), 1)
+    await page.keyboard.press('Escape')
+    assert.equal(await page.getByRole('heading', { name: 'Which emulator do I need?' }).count(), 0)
+  })
+
+  await run('puts own images into the pack instead of scaled ones', async t => {
+    const { page, goOffline } = await visit(t)
+    await ready(page)
+    await goOffline()
+    await drop(page, 'body', [['early.png', new Uint8Array(40)]])
+    await page.getByRole('alert').getByText('Choose your .nds file first.').waitFor()
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    const all = await texturesOf(rom)
+    const paint = (t, scale, seed) => {
+      const [width, height] = [t.source.width * scale, t.source.height * scale]
+      return encodeTexture(t.key, { width, height, data: Uint8Array.from({ length: width * height * 4 }, (_, i) => i % 4 === 3 ? 255 : (i * 5 + seed) % 256) })
+    }
+    const shown = await page.locator('.tile').evaluateAll(list => list.map(e => e.dataset.key))
+    const target = all.find(t => t.key === shown[1])
+    const elsewhere = all.find(t => t.groups.includes("Luigi's Mansion") && !t.groups.some(g => g === 'Mario Circuit' || g === sharedGroup))
+    assert.ok(target && elsewhere)
+    const summary = page.locator('#action-summary')
+
+    // A wrong size is refused and changes nothing.
+    await drop(page, `.tile[data-key="${target.key}"]`, [['mine.png', paint({ key: target.key, source: { width: target.source.width, height: target.source.height } }, 2, 0).slice(0, 60)]])
+    await page.getByRole('alert').getByText('mine.png was not added.').waitFor()
+    assert.doesNotMatch(await summary.innerText(), /yours/)
+
+    // Dropped on a texture, any name will do.
+    const mine = paint(target, 2, 1)
+    await drop(page, `.tile[data-key="${target.key}"]`, [['mine.png', mine]])
+    await page.getByText('Yours', { exact: true }).waitFor()
+    await page.getByText('1 image added.').first().waitFor()
+    assert.equal((await page.getByRole('alert').allTextContents()).join('').trim(), '')
+    assert.match(await summary.innerText(), /1 of them yours/)
+    assert.equal(await page.locator('.tile.is-own').count(), 1)
+
+    // Two quick drops both count, and an image of a course that is not selected goes in too.
+    const other = paint(elsewhere, 4, 2)
+    const third = all.find(t => t.key === shown[0])
+    await drop(page, 'body', [[elsewhere.key, other]])
+    await drop(page, '#course-list', [[third.key, paint(third, 8, 3)], ['stray.png', other]])
+    await page.getByRole('alert').getByText('The name stray.png does not match').waitFor()
+    await page.getByText('3 of them yours').waitFor()
+
+    // The fingerprint in a name counts, not the place where the file lands. A second click takes an error away.
+    await click(page.getByRole('button', { name: 'Close message' }))
+    assert.equal(await page.getByRole('button', { name: 'Close message' }).count(), 0)
+    const again = paint(target, 4, 9)
+    await drop(page, `.tile[data-key="${third.key}"]`, [[target.key, again]])
+    await page.getByText(`Your image, ${target.source.width * 4} × ${target.source.height * 4}, goes`).waitFor()
+    assert.equal(await page.locator('.tile:has(:checked)').getAttribute('data-key'), target.key)
+    assert.equal(await page.getByRole('alert').count(), 0)
+    await page.getByRole('heading', { name: 'Your images', exact: true }).waitFor()
+    assert.equal(await page.locator('.tile').count(), 3)
+
+    // One is taken out again.
+    await click(page.locator(`.tile[data-key="${third.key}"]`))
+    await click(page.getByRole('button', { name: 'Remove PNG' }))
+    await page.getByText('2 of them yours').waitFor()
+    await ready(page)
+
+    await click(create(page))
+    const files = readZip((await save(page)).zip)
+    const scaled = await expect('quality')
+    const wanted = all.filter(t => t.key === elsewhere.key || t.groups.some(g => g === 'Mario Circuit' || g === sharedGroup)).map(t => t.key)
+    assert.deepEqual(Object.keys(files).sort(), wanted.sort())
+    assert.deepEqual(readPng(target.key, files[target.key], false), readPng(target.key, again, false))
+    assert.deepEqual(readPng(elsewhere.key, files[elsewhere.key], false), readPng(elsewhere.key, other, false))
+    assert.equal(readPng(third.key, files[third.key], false).width, scaled.get(third.key).width)
+    await page.getByText('2 images of yours').waitFor()
+
+    // Own images stay with the game when it is opened again. They can all be taken out at once.
+    await choose(page, nds(rom))
+    await page.getByText('2 of them yours').waitFor()
+    await click(page.getByRole('button', { name: /^Your images/ }))
+    await click(page.getByRole('button', { name: 'Remove all' }))
+    await page.getByText('2 images of yours removed.').first().waitFor()
+    assert.equal(await page.locator('.is-own').count(), 0)
+
+    // Several files at once, without dragging.
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), click(page.getByRole('button', { name: 'Add PNGs or a pack' }))])
+    assert.equal(chooser.isMultiple(), true)
+    await chooser.setFiles([[target.key, mine], [elsewhere.key, other]].map(([name, buffer]) => ({ name, mimeType: 'image/png', buffer: Buffer.from(buffer) })))
+    await page.getByText('2 images added.').first().waitFor()
+
+    // Other pictures are explained and do not touch the game.
+    await drop(page, 'body', [['photo.jpg', new Uint8Array(9000)]])
+    await page.getByRole('alert').getByText('photo.jpg is not a PNG.').waitFor()
+    assert.match(await summary.innerText(), /2 of them yours/)
+
+    // What the page saves finds its way back by its name.
+    await click(page.locator('.tile').first())
+    const [download] = await Promise.all([page.waitForEvent('download'), click(page.getByRole('button', { name: 'Save original PNG' }))])
+    const original = all.find(t => t.key === download.suggestedFilename())
+    assert.deepEqual(readPng(original.key, new Uint8Array(fs.readFileSync(await download.path())), true).data, new Uint8Array(original.source.data))
+  })
+
+  if (name === 'chromium') await run('opens a dropped folder', async t => {
+    const { page, context } = await visit(t)
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    const all = await texturesOf(rom)
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'studio-'))
+    t.after(() => fs.rmSync(folder, { recursive: true }))
+    fs.mkdirSync(path.join(folder, 'pack', 'inner'), { recursive: true })
+    for (const [at, t] of [['pack', all[0]], ['pack/inner', all[1]]]) {
+      const [width, height] = [t.source.width * 2, t.source.height * 2]
+      fs.writeFileSync(path.join(folder, at, t.key), encodeTexture(t.key, { width, height, data: new Uint8Array(width * height * 4).fill(200) }))
+    }
+    const cdp = await context.newCDPSession(page)
+    const data = { items: [], files: [path.join(folder, 'pack')], dragOperationsMask: 1 }
+    for (const type of ['dragEnter', 'dragOver', 'drop']) await cdp.send('Input.dispatchDragEvent', { type, x: 300, y: 400, data })
+    await page.getByText('2 images added.').first().waitFor()
+    assert.equal(await page.locator('.tile.is-own').count(), 2)
+  })
+
+  await run('keeps an unsaved pack and asks before own images are lost', async t => {
+    const { page } = await visit(t)
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    const asks = () => page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })))
+    await click(create(page))
+    const heading = page.getByRole('heading', { name: 'Your texture pack is ready' })
+    await heading.waitFor({ timeout: 60_000 })
+    await openCup(page, 'Mushroom Cup')
+    await set(course(page, "Luigi's Mansion"), true)
+    await set(page.getByRole('radio', { name: /^Fast/ }), true)
+    // The finished pack is still there, and says that it is an older one. Another game file does not change that.
+    const earlier = page.getByRole('heading', { name: 'Your earlier pack is not saved yet' })
+    assert.equal(await earlier.isVisible(), true)
+    assert.equal(await create(page).isVisible(), true)
+    await choose(page, nds(rom))
+    await page.getByText(/^Mario Kart DS loaded/).waitFor()
+    assert.equal(await earlier.isVisible(), true)
+    const warning = page.getByText('Your earlier pack is not saved. A new one replaces it.')
+    assert.equal(await warning.isVisible(), true)
+    const old = await save(page)
+    await page.getByRole('heading', { name: 'Your earlier pack', exact: true }).waitFor()
+    assert.equal(await earlier.count() + await warning.count() + await page.getByText('so save it first').count(), 0)
+    assert.equal(old.file, 'mario-kart-ds-best-quality-4x.zip')
+    assertPack(old.zip, await expect('quality'), ['Mario Circuit', sharedGroup])
+    assert.equal(await asks(), false)
+    await openCup(page, 'Star Cup')
+    await set(course(page, 'Mario Circuit'), false)
+    await set(course(page, 'Mario Circuit'), true)
+    assert.equal(await earlier.count() + await heading.count(), 0)
+
+    const target = (await texturesOf(rom)).find(t => t.groups.includes('Mario Circuit'))
+    const [width, height] = [target.source.width * 2, target.source.height * 2]
+    await drop(page, 'body', [[target.key, encodeTexture(target.key, { width, height, data: new Uint8Array(width * height * 4).fill(90) })]])
+    await page.getByText('1 of them yours').waitFor()
+    assert.equal(await asks(), true)
+    await click(create(page))
+    await heading.waitFor({ timeout: 60_000 })
+    // Opening a course shows its textures, not the finished pack above them.
+    await page.setViewportSize({ width: 1000, height: 600 })
+    await click(page.getByRole('button', { name: /^Mushroom Cup/ }))
+    await click(page.getByRole('button', { name: /^Luigi's Mansion/ }))
+    const near = () => page.evaluate(() => document.querySelector('.tile').getBoundingClientRect().top < innerHeight / 2)
+    assert.ok(await near())
+    // Also for the course that is already open.
+    await page.locator('#middle').evaluate(el => { el.scrollTop = 0 })
+    assert.equal(await near(), false)
+    await click(page.getByRole('button', { name: /^Luigi's Mansion/ }))
+    assert.ok(await near())
+    await save(page)
+    assert.equal(await asks(), false)
+
+    // Without the last own image, the page goes back to its course and keeps the texture.
+    await click(page.getByRole('button', { name: /^Mario Circuit/ }))
+    await click(page.locator(`.tile[data-key="${target.key}"]`))
+    await click(page.getByRole('button', { name: /^Your images/ }))
+    await click(page.getByRole('button', { name: 'Remove PNG' }))
+    await page.getByRole('heading', { name: 'Mario Circuit', exact: true }).waitFor()
+    assert.equal(await page.locator('.tile:has(:checked)').getAttribute('data-key'), target.key)
+  })
+
+  await run('says in Help that the pack is ready', async t => {
+    const { page } = await visit(t)
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await click(create(page))
+    await click(page.getByRole('button', { name: 'Help' }))
+    await page.getByRole('dialog').getByRole('status').getByText('Your texture pack is ready.').waitFor({ timeout: 60_000 })
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.activeElement?.id === 'result-heading')
+  })
+
+  await run('fits small and low windows', async t => {
+    const { page } = await visit(t, { viewport: { width: 900, height: 481 } })
+    await ready(page)
+    // The promise about the file is readable without scrolling, and an error does not cover the slider.
+    for (const size of [{ width: 900, height: 481 }, { width: 1024, height: 500 }, { width: 1280, height: 640 }]) {
+      await page.setViewportSize(size)
+      assert.ok(await page.evaluate(() => { const e = document.querySelector('#intro'); return e.scrollHeight <= e.clientHeight + 1 }), `the sign is cut at ${size.height}`)
+    }
+    await page.setViewportSize({ width: 900, height: 481 })
+    await choose(page, nds([0x50, 0x4b, 3, 4, ...new Uint8Array(500)]))
+    await page.getByRole('alert').getByText('This is a ZIP file.').waitFor()
+    assert.ok(await page.evaluate(() => document.querySelector('#stage-slider').getBoundingClientRect().bottom <= document.querySelector('#dock').getBoundingClientRect().top + 1))
+    await choose(page, nds(rom))
+    await loaded(page)
+    // On a phone, a click on a course brings its textures into view.
+    await page.setViewportSize({ width: 375, height: 667 })
+    await openCup(page, 'Mushroom Cup')
+    await click(page.getByRole('button', { name: /^Luigi's Mansion/ }))
+    assert.ok(await page.evaluate(() => {
+      const tile = document.querySelector('.tile').getBoundingClientRect()
+      return tile.top >= 0 && tile.bottom <= document.querySelector('#dock').getBoundingClientRect().top
+    }), 'the textures are not in view')
+  })
+
+  await run('works at phone width and with the keyboard', async t => {
+    const { page } = await visit(t, { viewport: { width: 360, height: 740 } })
+    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
+    await ready(page)
+    assert.ok(await overflow() <= 0)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await page.getByRole('status').getByText(/^Mario Kart DS loaded\. \d+ textures selected\.$/).waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Mario Kart DS')
+    // In a low window the bar is part of the page, after everything else.
+    await page.setViewportSize({ width: 360, height: 470 })
+    const order = await page.evaluate(() => ['#course-list', '#tiles', '#stage', '#action-bar'].map(q => document.querySelector(q).getBoundingClientRect().top))
+    assert.deepEqual(order, order.toSorted((a, b) => a - b))
+    await page.setViewportSize({ width: 360, height: 500 })
+    await page.getByRole('button', { name: 'Select all' }).focus()
+    for (let i = 0, course = 0; course < 3; i++) {
+      assert.ok(i < 20, 'the Tab key does not reach the courses')
+      await page.keyboard.press(name === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab') // On a Mac, plain Tab skips checkboxes there.
+      const { type, visible } = await page.evaluate(async () => {
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+        const bar = document.querySelector('#action-bar').getBoundingClientRect(), { type } = document.activeElement
+        return { type, visible: document.activeElement.getBoundingClientRect().bottom <= bar.top }
+      })
+      if (type !== 'checkbox') continue
+      course++
+      assert.ok(visible, 'the bar covers the focused course')
+    }
+    const scrolled = await page.evaluate(() => { scrollTo(0, 100); document.querySelector('[value=quality]').focus({ preventScroll: true }); return scrollY })
+    assert.equal(scrolled, 100)
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await page.getByRole('radio', { name: /^Fast/ }).isChecked(), true)
+    assert.equal(await page.evaluate(() => scrollY), 100, 'choosing a model scrolls the page')
+    await page.setViewportSize({ width: 360, height: 740 })
+    assert.ok(await overflow() <= 0)
+    const thumbs = page.getByRole('radio', { name: /, 8 × 8$/ })
+    assert.ok(await thumbs.count() > 1)
+    await thumbs.first().focus()
+    await page.keyboard.press('ArrowRight')
+    assert.equal(await thumbs.nth(1).isChecked(), true)
+    const slider = page.getByRole('slider', { name: 'Compare original and upscaled' })
+    const before = await slider.inputValue()
+    await slider.focus()
+    await page.keyboard.press('ArrowRight')
+    assert.notEqual(await slider.inputValue(), before)
+    await create(page).focus()
+    await page.keyboard.press('Enter')
+    await page.getByRole('heading', { name: 'Your texture pack is ready' }).waitFor({ timeout: 60_000 })
+    assert.equal(await page.evaluate(() => document.activeElement.textContent.trim()), 'Your texture pack is ready')
+    assert.ok(await overflow() <= 0)
+  })
+})

@@ -1,0 +1,1153 @@
+import { demoTexture } from './demo.ts'
+import { loadAssets, readGame, readOwn, Scaler, WorkerError, type Assets, type Choice } from './engine.ts'
+import { courses, sharedGroup } from './mkds.ts'
+import type { OwnFile, OwnTexture } from './own.ts'
+import { encodeTexture, makeKey, maxOwn, MiB, residentBudget, type Pack } from './pack.ts'
+import { Rail } from './rail.ts'
+import { Sheet } from './sheet.ts'
+import { Stage } from './stage.ts'
+import type { RomTexture } from './textures.ts'
+import type { Game } from './worker.ts'
+
+const MAX_ROM_BYTES = 512 * 1024 * 1024
+const MAX_MADE_BYTES = 64 * MiB
+const MAX_SKIPPED_ROWS = 200
+const OWN_GROUP = 'Your images'
+const ALL_GROUP = 'All textures'
+
+function byId<T extends HTMLElement>(id: string): T {
+  const el = document.getElementById(id)
+  if (!el) throw Error(`Missing element #${id}.`)
+  return el as T
+}
+
+const introEl = byId<HTMLElement>('intro')
+const dropZoneEl = byId<HTMLElement>('drop-zone')
+const romInput = byId<HTMLInputElement>('rom-input')
+const gameHeaderEl = byId<HTMLElement>('game-header')
+const gameTitleEl = byId<HTMLElement>('game-title')
+const chooseAnotherBtn = byId<HTMLButtonElement>('choose-another')
+const alertEl = byId<HTMLElement>('alert')
+const statusEl = byId<HTMLElement>('status')
+const announcerEl = byId<HTMLElement>('announcer')
+const retryBtn = byId<HTMLButtonElement>('retry')
+
+const stage = new Stage(byId<HTMLElement>('stage'))
+const captionMain = byId<HTMLElement>('stage-caption-main')
+const captionSize = byId<HTMLElement>('stage-caption-size')
+const captionGuess = byId<HTMLElement>('stage-caption-guess')
+
+const middleEl = byId<HTMLElement>('middle')
+const sheetEl = middleEl.querySelector<HTMLElement>('.sheet')!
+const sheetTitleEl = byId<HTMLElement>('sheet-title')
+const sheetCountEl = byId<HTMLElement>('sheet-count')
+
+const coursesPanelEl = byId<HTMLElement>('courses-panel')
+const otherGameNoteEl = byId<HTMLElement>('other-game-note')
+const selectAllBtn = byId<HTMLButtonElement>('select-all')
+const clearAllBtn = byId<HTMLButtonElement>('clear-all')
+const ownRowEl = byId<HTMLElement>('own-row')
+const viewOwnBtn = byId<HTMLButtonElement>('view-own')
+const ownCountEl = byId<HTMLElement>('own-count')
+
+const ownEl = byId<HTMLElement>('own')
+const ownTextEl = byId<HTMLElement>('own-text')
+const ownInput = byId<HTMLInputElement>('own-input')
+const chooseOwnBtn = byId<HTMLButtonElement>('choose-own')
+const removeOwnBtn = byId<HTMLButtonElement>('remove-own')
+const saveOriginalBtn = byId<HTMLButtonElement>('save-original')
+const saveScaledBtn = byId<HTMLButtonElement>('save-scaled')
+const ownManyInput = byId<HTMLInputElement>('own-many-input')
+const addManyBtn = byId<HTMLButtonElement>('add-many')
+const removeAllOwnBtn = byId<HTMLButtonElement>('remove-all-own')
+const helpEl = byId<HTMLDialogElement>('help')
+const helpStatusEl = byId<HTMLElement>('help-status')
+const alertRowEl = byId<HTMLElement>('alert-row')
+const dropHintEl = byId<HTMLElement>('drop-hint')
+const railTitleEl = byId<HTMLElement>('rail-title')
+const railHintEl = byId<HTMLElement>('rail-hint')
+
+const modelFieldset = byId<HTMLFieldSetElement>('model-fieldset')
+const dockEl = byId<HTMLElement>('dock')
+const actionBarEl = byId<HTMLElement>('action-bar')
+const actionIdleEl = byId<HTMLElement>('action-idle')
+const actionNoteEl = byId<HTMLElement>('action-note')
+const actionSummaryEl = byId<HTMLElement>('action-summary')
+const createPackBtn = byId<HTMLButtonElement>('create-pack')
+const actionWorkingEl = byId<HTMLElement>('action-working')
+const progressLabelEl = byId<HTMLElement>('pack-progress-label')
+const progressEl = byId<HTMLProgressElement>('pack-progress')
+const cancelPackBtn = byId<HTMLButtonElement>('cancel-pack')
+
+const resultEl = byId<HTMLElement>('result')
+const resultHeadingEl = byId<HTMLElement>('result-heading')
+const savePackLink = byId<HTMLAnchorElement>('save-pack')
+const anotherPackBtn = byId<HTMLButtonElement>('another-pack')
+const resultSummaryEl = byId<HTMLElement>('result-summary')
+const resultOldEl = byId<HTMLElement>('result-old')
+const resultLargeEl = byId<HTMLElement>('result-large')
+const resultGuessedEl = byId<HTMLElement>('result-guessed')
+const resultSkippedEl = byId<HTMLDetailsElement>('result-skipped')
+const resultSkippedSummaryEl = byId<HTMLElement>('result-skipped-summary')
+const resultSkippedListEl = byId<HTMLElement>('result-skipped-list')
+const dropOverlayEl = byId<HTMLElement>('drop-overlay')
+const dropOverlayTextEl = byId<HTMLElement>('drop-overlay-text')
+
+let assets: Assets | null = null
+let scaler: Scaler | null = null
+let choice: Choice = 'quality'
+let game: Game | null = null
+let viewed = ''
+let current: RomTexture | null = null
+let packing = false
+let loadingAssets = false
+let reading = false
+let readAbort: AbortController | null = null
+let readSeq = 0
+let previewAbort: AbortController | null = null
+let previewSeq = 0
+let packAbort: AbortController | null = null
+let resultUrl: string | null = null
+let note = ''
+/** Own images that wait to be read, and the promise of the drop that is being read. */
+const ownDrops: OwnFile[][] = []
+let readingOwn: Promise<void> | null = null
+let openingDrops = 0
+/** Own images that are not in a saved pack yet. */
+let ownUnsaved = false
+/** The finished pack with own images that waits to be saved. */
+let resultHasOwn = false
+/** Something was changed since the finished pack was made. */
+let resultOld = false
+/** Own images read so far. */
+let readCount = 0
+/** The course that was on the sheet before the visitor's own images. */
+let viewedBefore = ''
+/** Where the focus was when a message appeared. */
+let alertFrom: Element | null = null
+let unsaved = false
+let failedPreview: RomTexture | null = null
+let alertAbout: 'file' | 'preview' | 'pack' = 'file'
+/** Textures scaled with the current model. The oldest ones leave when they take too much memory. */
+const made = new Map<string, Uint8Array<ArrayBuffer>>()
+let madeBytes = 0
+const own = new Map<string, OwnTexture>()
+
+const rail = new Rail(byId<HTMLElement>('course-list'), {
+  change(ticked) {
+    selectionChanged() // First, because it can change what stands above the textures.
+    if (ticked) viewGroup(ticked)
+    clearFileAlert()
+  },
+  view(group) {
+    clearFileAlert()
+    viewGroup(group)
+    showSheetPlace()
+  },
+})
+const sheet = new Sheet(byId<HTMLElement>('tiles'), {
+  image: key => own.get(key)?.png ?? made.get(key),
+  isOwn: key => own.has(key),
+  pick(texture) {
+    clearFileAlert()
+    showTexture(texture)
+  },
+  again(texture) {
+    if (failedPreview === texture && current === texture) void scaleCurrent()
+  },
+})
+
+const memoryAdvice =
+  'The browser stopped the upscaler, probably because memory ran out. Close other tabs, choose fewer courses or use Fast.'
+const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`
+const isAbort = (err: unknown) => err instanceof Error && err.name === 'AbortError'
+
+function formatTime(ms: number): string {
+  const secs = ms / 1000
+  if (secs < 100) {
+    const tens = Math.max(10, Math.ceil(secs / 10) * 10)
+    if (tens < 100) return `about ${tens} seconds`
+  }
+  const mins = Math.round(secs / 60)
+  return `about ${mins} ${mins === 1 ? 'minute' : 'minutes'}`
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes >= 1_000_000) {
+    const mb = bytes / 1_000_000
+    return `${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} MB`
+  }
+  return `${Math.max(1, Math.round(bytes / 1000))} KB`
+}
+
+function packFilename(g: Game, model: Choice): string {
+  const suffix = model === 'quality' ? 'best-quality' : 'fast'
+  if (g.mkds) return `mario-kart-ds-${suffix}-4x.zip`
+  const code = g.code.toLowerCase().replace(/[^a-z0-9]/g, '') || 'game'
+  return `ds-${code}-${suffix}-4x.zip`
+}
+
+function beforeUnload(e: BeforeUnloadEvent) {
+  e.preventDefault()
+  e.returnValue = ''
+}
+
+/** Asks before the page is left while something would be lost: a running pack, an unsaved pack, own images. */
+function guardLeaving() {
+  if (packing || unsaved || ownUnsaved) window.addEventListener('beforeunload', beforeUnload)
+  else window.removeEventListener('beforeunload', beforeUnload)
+}
+
+function showAlert(message: string, about: typeof alertAbout = 'file') {
+  if (message && !alertRowEl.contains(document.activeElement)) alertFrom = document.activeElement
+  alertRowEl.hidden = !message
+  alertEl.textContent = message.replaceAll(' × ', '\u00a0×\u00a0')
+  alertAbout = about
+  if (!message) return
+  tellHelp(message)
+  alertRowEl.scrollIntoView({ block: 'nearest' })
+}
+
+/** A message about a file has done its job when the visitor goes on. */
+function clearFileAlert() {
+  if (alertAbout === 'file') showAlert('')
+}
+
+/** While Help is open, nothing outside it can be read or heard. */
+function tellHelp(message: string) {
+  if (helpEl.open) helpStatusEl.textContent = message
+}
+
+/** Files are being read: a game, own images, or a folder that is still being opened. */
+function updateReading() {
+  const message = readAbort || (openingDrops && !game) ? 'Reading the file.' : readingOwn || openingDrops ? `Reading your images${readCount ? `, ${readCount} done` : ''}.` : ''
+  if (Boolean(message) !== reading) announce(message)
+  reading = Boolean(message)
+  document.body.classList.toggle('is-reading', reading)
+  dropHintEl.textContent = message || 'or drop it anywhere on this page'
+  updateActionBar()
+}
+
+/** In low windows the bar is an ordinary part of the page. */
+const barCovers = () => getComputedStyle(dockEl).position === 'sticky'
+
+function setStatus(message: string) {
+  statusEl.textContent = message
+  statusEl.classList.toggle('is-ready', assets !== null)
+}
+
+/** For screen readers only. The page shows the same things in other ways. */
+function announce(message: string) {
+  announcerEl.textContent = message
+}
+
+/** Everything the pack will hold: the ticked courses and all of the visitor's own images. */
+function selectedTextures(): RomTexture[] {
+  if (!game) return []
+  return game.textures.filter(t => own.has(t.key) || t.groups.some(g => rail.selected.has(g)))
+}
+
+function updateActionBar() {
+  // A new pack is only offered next to a finished one when something has changed.
+  actionIdleEl.hidden = packing || (resultUrl !== null && !resultOld && !reading)
+  // The panel that says so can be out of sight.
+  const text = [note, unsaved && resultOld ? 'Your earlier pack is not saved. A new one replaces it.' : ''].filter(Boolean).join(' ')
+  actionNoteEl.textContent = text
+  actionNoteEl.hidden = !text
+  const selection = selectedTextures()
+  createPackBtn.disabled = !scaler || packing || reading || !selection.length
+  if (reading) {
+    actionSummaryEl.textContent = dropHintEl.textContent
+    return
+  }
+  if (!selection.length) {
+    actionSummaryEl.textContent = !game ? '' : game.mkds ? 'Tick at least one course' : `Tick ${ALL_GROUP} to make a pack`
+    return
+  }
+  const toScale = selection.filter(t => !own.has(t.key))
+  const parts = [plural(selection.length, 'texture')]
+  if (own.size) parts.push(`${own.size} of them yours`)
+  const est = toScale.length ? scaler?.estimate(toScale) : undefined
+  if (est !== undefined) parts.push(formatTime(est))
+  actionSummaryEl.textContent = parts.join(', ')
+}
+
+/** The pack would now be a different one. */
+function selectionChanged() {
+  note = ''
+  outdateResult()
+  updateActionBar()
+}
+
+function setControlsDisabled(disabled: boolean) {
+  chooseAnotherBtn.disabled = disabled
+  romInput.disabled = disabled
+  selectAllBtn.disabled = disabled
+  clearAllBtn.disabled = disabled
+  modelFieldset.disabled = disabled
+  rail.setDisabled(disabled)
+  chooseOwnBtn.disabled = disabled
+  removeOwnBtn.disabled = disabled
+  removeAllOwnBtn.disabled = disabled
+  addManyBtn.disabled = disabled
+}
+
+/** The finished pack stays until it is saved, but another one can be started. */
+function outdateResult() {
+  if (!unsaved) return dismissResult()
+  resultOld = true
+  resultHeadingEl.textContent = 'Your earlier pack is not saved yet'
+  resultOldEl.textContent = 'Later changes are not in it. A new pack replaces it, so save it first if you want to keep it.'
+  resultOldEl.hidden = false
+  anotherPackBtn.hidden = true
+  resultEl.classList.add('is-old')
+}
+
+function dismissResult() {
+  if (resultUrl) URL.revokeObjectURL(resultUrl)
+  resultUrl = null
+  savePackLink.removeAttribute('href')
+  const before = sheetEl.getBoundingClientRect().top
+  resultEl.hidden = true
+  middleEl.scrollTop += sheetEl.getBoundingClientRect().top - before // The textures stay where they are.
+  unsaved = resultOld = false
+  resultHeadingEl.textContent = 'Your texture pack is ready'
+  resultOldEl.hidden = true
+  anotherPackBtn.hidden = false
+  resultEl.classList.remove('is-old')
+  guardLeaving()
+}
+
+function showTexture(texture: RomTexture) {
+  current = texture
+  const { width, height } = texture.source
+  captionMain.textContent = texture.name
+  captionSize.textContent = `${width} × ${height}`
+  captionGuess.hidden = texture.pairing !== 'name'
+  stage.setOriginal(texture, scaler ? 'scaling' : loadingAssets ? 'waiting' : 'failed')
+  void scaleCurrent()
+}
+
+/** What the visitor can do with the current texture. */
+function updateOwn() {
+  if (!current) return
+  const mine = own.get(current.key)
+  const { width, height } = current.source
+  ownTextEl.textContent = mine
+    ? `Your image, ${mine.width} × ${mine.height}, goes into the pack.`
+    : `Drop a PNG on the texture, for example ${width * 4} × ${height * 4}.`
+  removeOwnBtn.hidden = !mine
+  chooseOwnBtn.textContent = mine ? 'Replace PNG' : 'Choose a PNG'
+  const image = mine?.png ?? made.get(current.key)
+  saveScaledBtn.disabled = !image
+  saveScaledBtn.textContent = mine ? 'Save your PNG' : 'Save 4× PNG'
+}
+
+function previewWorked() {
+  failedPreview = null
+  if (alertAbout === 'preview') showAlert('')
+}
+
+function keep(key: string, png: Uint8Array<ArrayBuffer>) {
+  madeBytes += png.length - (made.get(key)?.length ?? 0)
+  made.delete(key)
+  made.set(key, png)
+  for (const [oldest, { length }] of made) {
+    if (madeBytes <= MAX_MADE_BYTES) break
+    if (oldest === key || oldest === current?.key) continue
+    made.delete(oldest)
+    madeBytes -= length
+  }
+}
+
+/** With another model or game, all of them are wrong. A new pack only starts afresh, so the texture on the stage stays. */
+function forgetMade(keepCurrent = false) {
+  const png = keepCurrent && current ? made.get(current.key) : undefined
+  made.clear()
+  madeBytes = 0
+  if (png) keep(current!.key, png)
+}
+
+/** The divider stops in the middle of what the sign leaves free. */
+function startSplit(): number {
+  const sign = introEl.getBoundingClientRect()
+  const beside = getComputedStyle(introEl).position === 'absolute' ? sign.right / innerWidth : 0
+  return (1 + beside) / 2
+}
+
+async function scaleCurrent() {
+  previewAbort?.abort()
+  previewAbort = null
+  const texture = current
+  const activeScaler = scaler
+  const seq = ++previewSeq
+  updateOwn()
+  if (!texture) return
+  const mine = own.get(texture.key)
+  const ready = mine?.png ?? made.get(texture.key)
+  if (ready) {
+    if (await stage.setUpscaled(ready, mine ? 'Yours' : '4×')) previewWorked()
+    return
+  }
+  if (!activeScaler) return
+  const controller = new AbortController()
+  previewAbort = controller
+  stage.setPending('scaling')
+  try {
+    const png = await activeScaler.scale(texture, { first: true, signal: controller.signal })
+    if (seq !== previewSeq || controller.signal.aborted || scaler !== activeScaler) return
+    keep(texture.key, png)
+    sheet.refresh(texture.key)
+    updateOwn()
+    await stage.setUpscaled(png)
+    previewWorked()
+    if (!game) stage.reveal(startSplit())
+    if (!packing) updateActionBar()
+  } catch (err) {
+    if (seq !== previewSeq || controller.signal.aborted || isAbort(err)) return
+    stage.setPending('failed')
+    failedPreview = texture
+    if (err instanceof WorkerError) showAlert(memoryAdvice, 'preview')
+    else {
+      console.error(err)
+      const msg = err instanceof Error && err.message ? err.message : 'Something went wrong.'
+      showAlert(`The preview could not be scaled. ${msg}`, 'preview')
+    }
+  } finally {
+    if (previewAbort === controller) previewAbort = null
+  }
+}
+
+function texturesOf(group: string): RomTexture[] {
+  if (!game) return []
+  return game.textures.filter(t => (group === OWN_GROUP ? own.has(t.key) : t.groups.includes(group)))
+}
+
+/** Puts the textures of a course on the sheet, and one of them on the stage. */
+function viewGroup(group: string, texture?: RomTexture) {
+  if (group === viewed) return
+  if (group === OWN_GROUP) viewedBefore = viewed
+  viewed = group
+  const list = texturesOf(group)
+  const next = texture ?? (current && list.includes(current) ? current : largestTexture(list))
+  if (next && next !== current) showTexture(next)
+  showSheet()
+}
+
+/** In small windows the sheet is further down the page. */
+function showSheetPlace() {
+  if (getComputedStyle(middleEl).overflowY !== 'visible') return passResult()
+  sheetTitleEl.focus({ preventScroll: true })
+  sheetTitleEl.scrollIntoView({ block: 'start' })
+}
+
+function showSheet() {
+  const list = texturesOf(viewed)
+  sheetTitleEl.textContent = viewed
+  sheetCountEl.textContent = viewed === OWN_GROUP ? `${plural(list.length, 'texture')}, always in your pack` : plural(list.length, 'texture')
+  removeAllOwnBtn.hidden = viewed !== OWN_GROUP
+  sheet.show(list, current?.key)
+  rail.setViewed(viewed)
+  ownRowEl.classList.toggle('is-viewed', viewed === OWN_GROUP)
+  viewOwnBtn.setAttribute('aria-current', String(viewed === OWN_GROUP))
+  passResult()
+}
+
+/** Scrolls the textures into view when a finished pack stands above them. */
+function passResult() {
+  middleEl.scrollTop += sheetEl.getBoundingClientRect().top - middleEl.getBoundingClientRect().top
+}
+
+function largestTexture(list: RomTexture[]): RomTexture | undefined {
+  const area = ({ source }: RomTexture) => source.width * source.height
+  return list.reduce<RomTexture | undefined>((best, t) => (best && area(best) >= area(t) ? best : t), undefined)
+}
+
+function applyGame(loaded: Game) {
+  outdateResult()
+  note = ''
+  forgetMade()
+  // A key is the fingerprint of the original, so an own image still fits when the new game has that texture.
+  const keys = new Set(loaded.textures.map(t => t.key))
+  const lost = [...own.keys()].filter(key => !keys.has(key))
+  for (const key of lost) own.delete(key)
+  if (lost.length) note = `${plural(lost.length, 'image')} of yours did not fit this game and ${lost.length === 1 ? 'was' : 'were'} removed.`
+  if (!own.size) ownUnsaved = false
+  guardLeaving()
+  game = loaded
+
+  const hadFocus = document.activeElement === romInput || document.activeElement === document.body
+  document.body.classList.remove('is-start')
+  romInput.tabIndex = -1
+  romInput.setAttribute('aria-hidden', 'true') // "Change file" stands in for it.
+  gameHeaderEl.hidden = false
+  coursesPanelEl.hidden = false
+  railHintEl.hidden = !loaded.mkds
+  middleEl.hidden = false
+  ownEl.hidden = false
+  actionBarEl.hidden = false
+  stage.setCover(false)
+  gameTitleEl.textContent = loaded.mkds ? 'Mario Kart DS' : loaded.title.trim() || loaded.code || 'Nintendo DS game'
+  railTitleEl.textContent = loaded.mkds ? 'Courses' : 'Textures'
+  otherGameNoteEl.hidden = loaded.mkds
+  otherGameNoteEl.textContent = loaded.mkds
+    ? ''
+    : `We found ${plural(loaded.textures.length, 'texture')} in this game. Some may be missing, because Mario Kart DS is the only game that is fully tested.`
+
+  const order = loaded.mkds ? [sharedGroup, ...courses.flatMap(c => c.courses)] : [ALL_GROUP]
+  const counts = new Map(order.map(name => [name, texturesOf(name).length] as const).filter(([, count]) => count > 0))
+  const names = [...counts.keys()].filter(name => name !== sharedGroup)
+  const first = names.includes('Mario Circuit') ? 'Mario Circuit' : names[0] ?? sharedGroup
+  rail.build(counts, [sharedGroup, first].filter(name => counts.has(name)))
+  updateOwnRow()
+
+  const initial = largestTexture(texturesOf(first))
+  if (initial) showTexture(initial)
+  viewed = first
+  showSheet()
+  updateActionBar()
+  if (hadFocus) gameTitleEl.focus({ preventScroll: true })
+}
+
+function updateOwnRow() {
+  ownRowEl.hidden = own.size === 0
+  ownCountEl.textContent = String(own.size)
+}
+
+function ownChanged(keys: string[]) {
+  updateOwnRow()
+  if (!own.size) ownUnsaved = false
+  guardLeaving()
+  outdateResult()
+  if (viewed === OWN_GROUP) {
+    if (own.size) showSheet()
+    else {
+      // Back to where the visitor came from, with the same texture.
+      const homes = rail.groups.filter(g => !current || current.groups.includes(g))
+      viewGroup(homes.includes(viewedBefore) ? viewedBefore : homes[0] ?? rail.groups[0], current ?? undefined)
+    }
+  } else for (const key of keys) sheet.refresh(key)
+  if (current && keys.includes(current.key)) {
+    stage.setOriginal(current, scaler ? 'scaling' : loadingAssets ? 'waiting' : 'failed')
+    void scaleCurrent()
+  }
+  updateActionBar()
+}
+
+/** Takes the visitor's own images: single PNGs, many of them, or whole packs. */
+async function addOwn(files: OwnFile[]) {
+  if (!game || !files.length) return
+  if (packing || readAbort) {
+    showAlert(packing ? 'Images cannot be added while a pack is being made.' : 'Another game is still being read. Add your images when it is done.')
+    return
+  }
+  ownDrops.push(files)
+  if (readingOwn) return // It takes them next.
+  showAlert('')
+  note = ''
+  readingOwn = readOwnDrops(game)
+  updateReading()
+  await readingOwn
+}
+
+async function readOwnDrops(forGame: Game) {
+  const keys: string[] = []
+  const unknown: string[] = []
+  const problems: { name: string; reason: string }[] = []
+  let general = ''
+  for (let files; (files = ownDrops.shift());) {
+    try {
+      const result = await readOwn(files, forGame.textures, done => {
+        readCount = done
+        updateReading()
+      })
+      const bytes = new Map([...own.values(), ...result.added].map(t => [t.key, t.png.length]))
+      if ([...bytes.values()].reduce((sum, n) => sum + n, 0) > maxOwn) throw Error(`All your images together may take ${maxOwn / MiB} MB. Use fewer or smaller ones.`)
+      for (const texture of result.added) {
+        own.set(texture.key, texture)
+        keys.push(texture.key)
+      }
+      unknown.push(...result.unknown)
+      problems.push(...result.failed)
+    } catch (err) {
+      if (!(err instanceof Error) || err instanceof WorkerError) console.error(err)
+      general = `These images were not added. ${err instanceof WorkerError ? 'The browser ran out of memory. Add fewer at a time.' : err instanceof Error ? err.message : ''}`.trim()
+    }
+  }
+  readingOwn = null
+  readCount = 0
+
+  const changed = [...new Set(keys)]
+  if (changed.length) {
+    note = `${plural(changed.length, 'image')} added.`
+    ownUnsaved = true
+    resultHasOwn = false // A pack that waits to be saved does not hold these.
+    ownChanged(changed)
+    const only = changed.length === 1 ? forGame.textures.find(t => t.key === changed[0]) : undefined
+    if (!only) viewGroup(OWN_GROUP)
+    else {
+      if (!texturesOf(viewed).includes(only)) viewGroup(OWN_GROUP, only)
+      else if (only !== current) showTexture(only)
+      sheet.select(only.key)
+    }
+  }
+  updateReading()
+  if (changed.length) announce(note)
+
+  const lines = general ? [general] : []
+  if (problems.length) lines.push(`${problems[0].name} was not added. ${problems[0].reason}`)
+  if (problems.length > 1) lines.push(`${problems.length - 1} more had problems too.`)
+  if (unknown.length) {
+    lines.push(`${unknown.length === 1 ? `The name ${unknown[0]} does not match` : `The names of ${unknown.length} images do not match`} a texture of this game. Drop each PNG on its own texture, or keep the name this page gave it.`)
+  }
+  if (!changed.length && !lines.length) lines.push('No PNG images were found. If you want to load another game, unzip it and drop the .nds file.')
+  if (lines.length) showAlert(lines.join(' '))
+}
+
+/** Saves one PNG under the name the emulator uses, so it also finds its texture when it comes back. */
+function savePng(key: string, png: Uint8Array<ArrayBuffer>) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([png], { type: 'image/png' }))
+  link.download = key
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 30_000)
+}
+
+async function loadFile(file: File) {
+  if (packing) return
+  showAlert('')
+  readAbort?.abort()
+  const controller = new AbortController()
+  readAbort = controller
+  const seq = ++readSeq
+  updateReading()
+  let summary = ''
+  try {
+    await readingOwn // Images that were dropped before are not lost.
+    if (seq !== readSeq || controller.signal.aborted) return
+    if (file.size > MAX_ROM_BYTES) {
+      showAlert('This file is too large for a DS game.')
+      return
+    }
+    const head = new Uint8Array(await file.slice(0, 2).arrayBuffer())
+    if (seq !== readSeq || controller.signal.aborted) return
+    if (head.length >= 2 && head[0] === 0x50 && head[1] === 0x4b) {
+      showAlert('This is a ZIP file. Unzip it and choose the .nds file inside.')
+      return
+    }
+    const loaded = await readGame(file, controller.signal)
+    if (seq !== readSeq || controller.signal.aborted) return
+    if (!loaded.textures.length) {
+      showAlert('No 3D textures were found in this game. Some games keep them in a format of their own, which this page cannot read.')
+      return
+    }
+    applyGame(loaded)
+    summary = `${gameTitleEl.textContent} loaded. ${plural(selectedTextures().length, 'texture')} selected.`
+  } catch (err) {
+    if (seq !== readSeq || controller.signal.aborted || isAbort(err)) return
+    if (err instanceof Error && err.name === 'RomError') {
+      showAlert(`This file could not be read as a DS game. ${err.message} Choose another .nds file.`)
+    } else {
+      console.error(err)
+      showAlert('Something went wrong while reading this file. Reload the page and try again.')
+    }
+  } finally {
+    if (readAbort === controller) {
+      readAbort = null
+      updateReading()
+      announce(summary)
+    }
+  }
+}
+
+function showResult(
+  pack: Pack,
+  packGame: Game,
+  packChoice: Choice,
+  chosenGroups: string[],
+  selection: RomTexture[],
+) {
+  dismissResult()
+  resultHasOwn = own.size > 0
+  const blob = new Blob([pack.zip as Uint8Array<ArrayBuffer>], { type: 'application/zip' })
+  resultUrl = URL.createObjectURL(blob)
+  unsaved = true
+  savePackLink.href = resultUrl
+  savePackLink.download = packFilename(packGame, packChoice)
+  savePackLink.textContent = `Save texture pack (${formatBytes(pack.zip.byteLength)})`
+  resultSummaryEl.textContent = `${gameTitleEl.textContent}, ${packChoice === 'quality' ? 'Best quality' : 'Fast'}, ${plural(pack.textures, 'texture')}: ${chosenGroups.join(', ')}`
+
+  const guessed = selection.filter(t => t.pairing === 'name' && !own.has(t.key)).length
+  resultGuessedEl.hidden = guessed === 0
+  if (guessed > 0) {
+    resultGuessedEl.textContent = `${guessed} ${guessed === 1 ? 'texture has' : 'textures have'} guessed colours.`
+  }
+
+  resultLargeEl.hidden = pack.decoded <= residentBudget
+  resultLargeEl.textContent = `The emulator keeps up to ${residentBudget / MiB} MB of pack textures in memory. All of this pack would take ${Math.round(pack.decoded / MiB)} MB. If textures stop changing after a while, select Apply / Reload there, or restart it.`
+
+  resultSkippedListEl.replaceChildren()
+  const skipped = packGame.skipped
+  if (skipped.length > 0) {
+    resultSkippedSummaryEl.textContent = `${skipped.length} ${
+      skipped.length === 1 ? 'texture or file was' : 'textures or files were'
+    } skipped while reading the ROM`
+    const frag = document.createDocumentFragment()
+    for (const item of skipped.slice(0, MAX_SKIPPED_ROWS)) {
+      const li = document.createElement('li')
+      const pathEl = document.createElement('span')
+      pathEl.className = 'skipped-path'
+      pathEl.textContent = item.path
+      const reasonEl = document.createElement('span')
+      reasonEl.className = 'skipped-reason'
+      reasonEl.textContent = item.reason
+      li.append(pathEl, ': ', reasonEl)
+      frag.append(li)
+    }
+    if (skipped.length > MAX_SKIPPED_ROWS) {
+      const more = document.createElement('li')
+      more.className = 'skipped-more'
+      more.textContent = `and ${skipped.length - MAX_SKIPPED_ROWS} more`
+      frag.append(more)
+    }
+    resultSkippedListEl.append(frag)
+    resultSkippedEl.open = false
+    resultSkippedEl.hidden = false
+  } else {
+    resultSkippedEl.hidden = true
+  }
+
+  resultEl.hidden = false
+  middleEl.scrollTop = 0
+  resultEl.scrollIntoView({ block: 'nearest' })
+  if (helpEl.open) tellHelp('Your texture pack is ready. Close Help to save it.')
+  else resultHeadingEl.focus()
+}
+
+async function startPack() {
+  if (packing || reading || !scaler || !game) return
+  const selection = selectedTextures()
+  if (!selection.length) return
+
+  dismissResult()
+  showAlert('')
+  note = ''
+  packing = true
+  setControlsDisabled(true)
+  const hadFocus = document.activeElement === createPackBtn
+  actionIdleEl.hidden = true
+  actionWorkingEl.hidden = false
+  if (hadFocus) cancelPackBtn.focus({ preventScroll: true })
+  if (!barCovers()) actionBarEl.scrollIntoView({ block: 'nearest' })
+
+  const total = selection.length
+  const chosenGroups = rail.groups.filter(g => rail.selected.has(g))
+  if (own.size) chosenGroups.push(own.size === 1 ? '1 image of yours' : `${own.size} images of yours`)
+  const toScale = selection.filter(t => !own.has(t.key))
+  forgetMade(true) // The sheet shows this pack as it grows.
+  sheet.refreshScaled()
+  sheet.setWaiting(new Set(toScale.map(t => t.key)))
+  const packGame = game
+  const packChoice = choice
+  const activeScaler = scaler
+
+  progressEl.max = total
+  progressEl.value = 0
+  const initialEst = toScale.length ? activeScaler.estimate(toScale) : undefined
+  progressLabelEl.textContent =
+    initialEst !== undefined
+      ? `0 of ${total} ${total === 1 ? 'texture' : 'textures'}, ${formatTime(initialEst)} left`
+      : `0 of ${total} ${total === 1 ? 'texture' : 'textures'}`
+
+  const controller = new AbortController()
+  packAbort = controller
+  guardLeaving()
+  announce(`Creating texture pack for ${plural(total, 'texture')}.`)
+
+  try {
+    const pack = await activeScaler.pack(selection, {
+      signal: controller.signal,
+      own,
+      made(texture, png) {
+        keep(texture.key, png)
+        sheet.setDone(texture.key)
+        if (texture === current) updateOwn()
+      },
+      report(done, count, left) {
+        progressEl.max = count
+        progressEl.value = done
+        progressLabelEl.textContent =
+          left !== undefined && done < count
+            ? `${done} of ${count} ${count === 1 ? 'texture' : 'textures'}, ${formatTime(left)} left`
+            : `${done} of ${count} ${count === 1 ? 'texture' : 'textures'}`
+      },
+    })
+    if (controller.signal.aborted) {
+      note = 'Cancelled. Nothing was saved.'
+      announce(note)
+      return
+    }
+    showResult(pack, packGame, packChoice, chosenGroups, selection)
+    announce('Your texture pack is ready.')
+  } catch (err) {
+    if (controller.signal.aborted || isAbort(err)) {
+      note = 'Cancelled. Nothing was saved.'
+      announce(note)
+      return
+    }
+    announce('')
+    if (err instanceof WorkerError) {
+      showAlert(memoryAdvice, 'pack')
+    } else {
+      console.error(err)
+      const msg = err instanceof Error && err.message ? err.message : 'Something went wrong.'
+      showAlert(`The pack could not be created. ${msg}`, 'pack')
+    }
+  } finally {
+    if (packAbort === controller) packAbort = null
+    packing = false
+    sheet.setWaiting(null)
+    guardLeaving()
+    setControlsDisabled(false)
+    const focused = document.activeElement === cancelPackBtn
+    actionWorkingEl.hidden = true
+    updateActionBar()
+    if (focused) createPackBtn.focus({ preventScroll: true })
+  }
+}
+
+async function startAssetLoad(again = false) {
+  if (loadingAssets || assets) return
+  loadingAssets = true
+  if (document.activeElement === retryBtn) statusEl.focus({ preventScroll: true })
+  retryBtn.hidden = true
+  let shownMb = 0
+  setStatus('Loading the upscaler, 0 MB so far')
+  if (current) stage.setPending('waiting')
+  try {
+    const loaded = await loadAssets(bytes => {
+      const mb = Math.floor(bytes / 1_000_000)
+      if (mb !== shownMb) {
+        shownMb = mb
+        setStatus(`Loading the upscaler, ${mb} MB so far`)
+      }
+    }, again)
+    let first = new Scaler(loaded, choice)
+    await first.runtime()
+    if (first.choice !== choice) first = new Scaler(loaded, choice) // The model was changed meanwhile.
+    assets = loaded
+    scaler = first
+    setStatus('Ready')
+    updateActionBar()
+    if (current) void scaleCurrent()
+  } catch (err) {
+    console.error(err)
+    setStatus('The upscaler could not be loaded. Check your connection.')
+    retryBtn.hidden = false
+    stage.setPending('failed')
+  } finally {
+    loadingAssets = false
+  }
+}
+
+async function initDemo() {
+  const raw = demoTexture()
+  const demo: RomTexture = { ...raw, key: await makeKey(raw.source) }
+  if (!game) showTexture(demo)
+}
+
+romInput.addEventListener('change', () => {
+  const file = romInput.files?.[0]
+  romInput.value = ''
+  if (file) void loadFile(file)
+})
+
+dropZoneEl.addEventListener('click', e => {
+  if (packing) return
+  const target = e.target as Element | null
+  if (target?.closest('label, input')) return
+  romInput.value = ''
+  romInput.click()
+})
+
+chooseAnotherBtn.addEventListener('click', () => {
+  if (packing) return
+  romInput.value = ''
+  romInput.click()
+})
+
+retryBtn.addEventListener('click', () => {
+  void startAssetLoad(true)
+})
+
+viewOwnBtn.addEventListener('click', () => {
+  clearFileAlert()
+  viewGroup(OWN_GROUP)
+  showSheetPlace()
+})
+
+selectAllBtn.addEventListener('click', () => {
+  rail.setAll(true)
+  selectionChanged()
+})
+
+clearAllBtn.addEventListener('click', () => {
+  rail.setAll(false)
+  selectionChanged()
+})
+
+chooseOwnBtn.addEventListener('click', () => ownInput.click())
+ownInput.addEventListener('change', () => {
+  const file = ownInput.files?.[0]
+  ownInput.value = ''
+  if (file && current) void addOwn([{ name: file.name, file, key: current.key, chosen: true }])
+})
+
+removeOwnBtn.addEventListener('click', () => {
+  if (!current || packing || !own.delete(current.key)) return
+  note = ''
+  ownChanged([current.key])
+  chooseOwnBtn.focus({ preventScroll: true })
+})
+
+addManyBtn.addEventListener('click', () => ownManyInput.click())
+ownManyInput.addEventListener('change', () => {
+  const files = [...(ownManyInput.files ?? [])].map(file => ({ name: file.name, file }))
+  ownManyInput.value = ''
+  void addOwn(files)
+})
+
+removeAllOwnBtn.addEventListener('click', () => {
+  if (packing) return
+  const keys = [...own.keys()]
+  own.clear()
+  note = `${plural(keys.length, 'image')} of yours removed.`
+  ownChanged(keys)
+  announce(note)
+  sheetTitleEl.focus({ preventScroll: true })
+})
+
+byId<HTMLButtonElement>('close-alert').addEventListener('click', e => {
+  showAlert('')
+  const back = alertFrom
+  if (back instanceof HTMLElement && back !== document.body && back.isConnected) back.focus({ preventScroll: e.detail > 0 }) // Only the keyboard needs to see where it is.
+  const now = document.activeElement
+  if (!now || now === document.body || alertRowEl.contains(now)) (game ? sheetTitleEl : statusEl).focus({ preventScroll: true })
+})
+
+saveOriginalBtn.addEventListener('click', () => {
+  if (current) savePng(current.key, new Uint8Array(encodeTexture(current.key, current.source, true)))
+})
+
+saveScaledBtn.addEventListener('click', () => {
+  const png = current && (own.get(current.key)?.png ?? made.get(current.key))
+  if (current && png) savePng(current.key, png)
+})
+
+byId<HTMLButtonElement>('open-help').addEventListener('click', () => helpEl.showModal())
+byId<HTMLButtonElement>('close-help').addEventListener('click', () => helpEl.close())
+// A click on the area around it closes it. Selecting text that ends there does not.
+const besideHelp = (e: MouseEvent) => {
+  const { left, right, top, bottom } = helpEl.getBoundingClientRect()
+  return e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom
+}
+let pressedBesideHelp = false
+helpEl.addEventListener('pointerdown', e => { pressedBesideHelp = besideHelp(e) })
+helpEl.addEventListener('click', e => { if (e.target === helpEl && e.detail > 0 && pressedBesideHelp && besideHelp(e)) helpEl.close() })
+helpEl.addEventListener('close', () => {
+  if (helpStatusEl.textContent && !resultEl.hidden && unsaved) resultHeadingEl.focus()
+  helpStatusEl.textContent = ''
+})
+
+modelFieldset.addEventListener('change', e => {
+  if (packing) return
+  const target = e.target
+  if (!(target instanceof HTMLInputElement) || target.name !== 'model') return
+  const next: Choice | null = target.value === 'quality' || target.value === 'fast' ? target.value : null
+  if (!next || next === choice) return
+  choice = next
+  note = ''
+  outdateResult()
+  forgetMade()
+  sheet.refreshScaled()
+  failedPreview = null
+  if (alertAbout !== 'file') showAlert('')
+  if (scaler) {
+    scaler.close()
+    scaler = null
+  }
+  if (assets) scaler = new Scaler(assets, choice)
+  if (current) {
+    stage.setOriginal(current, scaler ? 'scaling' : loadingAssets ? 'waiting' : 'failed')
+    void scaleCurrent()
+  }
+  updateActionBar()
+})
+
+createPackBtn.addEventListener('click', () => {
+  void startPack()
+})
+
+// Focus moves between these two. A held Enter key must not press them in turn.
+for (const button of [createPackBtn, cancelPackBtn]) {
+  button.addEventListener('keydown', e => { if (e.repeat && e.key === 'Enter') e.preventDefault() })
+}
+
+cancelPackBtn.addEventListener('click', e => {
+  if (e.detail > 1) return // The second half of a double click on Create, which was in the same place.
+  packAbort?.abort()
+})
+
+savePackLink.addEventListener('click', () => {
+  unsaved = false
+  if (resultOld) {
+    resultHeadingEl.textContent = 'Your earlier pack'
+    resultOldEl.textContent = 'Later changes are not in it.'
+    updateActionBar()
+  }
+  if (resultHasOwn) ownUnsaved = false
+  guardLeaving()
+})
+
+anotherPackBtn.addEventListener('click', () => {
+  outdateResult()
+  announce('')
+  updateActionBar()
+  createPackBtn.focus()
+})
+
+let dragDepth = 0
+const hasFiles = (e: DragEvent) => Boolean(e.dataTransfer?.types.includes('Files'))
+/** The texture under the pointer, on the sheet or on the stage. */
+const tileAt = (e: DragEvent) => (game && e.target instanceof Element ? e.target.closest<HTMLElement>('.tile, .stage-viewport') : null)
+let dropTile: HTMLElement | null = null
+const dropText = () =>
+  !game ? 'Drop your .nds file to load it' : dropTile ? 'Drop the PNG to replace this texture' : 'Drop PNG images, a pack or another .nds file'
+/** Only a single PNG is meant for the texture under it. Some browsers do not tell what is being dragged. */
+const maybeOnePng = ({ items }: DataTransfer) => items.length === 0 || (items.length === 1 && items[0].type === 'image/png')
+const setDropTile = (tile: HTMLElement | null) => {
+  if (tile === dropTile) return
+  dropTile?.classList.remove('is-target')
+  tile?.classList.add('is-target')
+  dropTile = tile
+  dropOverlayTextEl.textContent = dropText()
+}
+const setDragging = (active: boolean) => {
+  document.body.classList.toggle('is-dragging-file', active)
+  dropOverlayEl.hidden = !active
+  dropOverlayTextEl.textContent = dropText()
+  if (!active) setDropTile(null)
+}
+
+/** All files of a drop. Folders are opened. */
+async function dropped(transfer: DataTransfer): Promise<{ name: string; file: File }[]> {
+  // The entries must be taken before the first pause. Afterwards the browser empties the list.
+  const entries = [...transfer.items].map(item => item.webkitGetAsEntry?.()).filter(entry => entry != null)
+  if (!entries.some(entry => entry.isDirectory)) return [...transfer.files].map(file => ({ name: file.name, file }))
+  const found: { name: string; file: File }[] = []
+  const open = async (entry: FileSystemEntry): Promise<void> => {
+    if (entry.name.startsWith('.') || found.length > 5000) return
+    if (entry.isFile) {
+      found.push({ name: entry.name, file: await new Promise<File>((resolve, reject) => (entry as FileSystemFileEntry).file(resolve, reject)) })
+      return
+    }
+    const reader = (entry as FileSystemDirectoryEntry).createReader()
+    for (;;) {
+      const part = await new Promise<FileSystemEntry[]>((resolve, reject) => reader.readEntries(resolve, reject))
+      if (!part.length) return
+      for (const inner of part) await open(inner)
+    }
+  }
+  for (const entry of entries) await open(entry)
+  return found
+}
+
+/** `key` is the texture it was dropped on. A single PNG is meant for it. */
+async function takeDrop(transfer: DataTransfer, key: string | undefined) {
+  let files
+  openingDrops++ // Opening a folder takes a moment. No pack may start in it.
+  updateReading()
+  try {
+    files = await dropped(transfer)
+  } finally {
+    openingDrops--
+    updateReading()
+  }
+  const image = (name: string) => /\.png$/i.test(name)
+  const images = files.filter(f => image(f.name) || (game && /\.zip$/i.test(f.name)))
+  if (!images.length) {
+    const rom = files.find(f => /\.nds$/i.test(f.name))
+    if (rom || (files.length && !game)) void loadFile((rom ?? files[0]).file)
+    else showAlert(files.length === 1 ? `${files[0].name} is not a PNG. Save it as a PNG and drop it again.` : 'No PNG images were found in there.')
+    return
+  }
+  if (!game) {
+    showAlert('Choose your .nds file first. Then drop your own images.')
+    return
+  }
+  const single = images.length === 1 && image(images[0].name)
+  void addOwn(images.map(f => (single && key ? { ...f, key } : f)))
+}
+
+window.addEventListener('dragenter', e => {
+  if (!hasFiles(e)) return
+  e.preventDefault()
+  if (packing) return
+  dragDepth++
+  setDragging(true)
+})
+
+window.addEventListener('dragover', e => {
+  if (!hasFiles(e)) return
+  e.preventDefault()
+  if (e.dataTransfer) e.dataTransfer.dropEffect = packing ? 'none' : 'copy'
+  if (!packing) setDropTile(e.dataTransfer && maybeOnePng(e.dataTransfer) ? tileAt(e) : null)
+})
+
+window.addEventListener('dragleave', e => {
+  if (!hasFiles(e)) return
+  dragDepth = Math.max(0, dragDepth - 1)
+  if (dragDepth === 0 || e.relatedTarget === null) {
+    dragDepth = 0
+    setDragging(false)
+  }
+})
+
+window.addEventListener('drop', e => {
+  if (!e.dataTransfer || !hasFiles(e)) return
+  e.preventDefault()
+  const tile = tileAt(e)
+  const key = tile?.dataset.key ?? (tile ? current?.key : undefined)
+  dragDepth = 0
+  setDragging(false)
+  if (!packing) void takeDrop(e.dataTransfer, key).catch(err => {
+    console.error(err)
+    showAlert('These files could not be read. Drop them again.')
+  })
+})
+
+window.addEventListener('dragend', () => {
+  dragDepth = 0
+  setDragging(false)
+})
+
+stage.setCover(true)
+
+// Focused controls must not end up behind the bar, see style.css.
+const measureBar = () => {
+  document.documentElement.style.setProperty('--bar', `${barCovers() ? dockEl.offsetHeight : 0}px`)
+}
+new ResizeObserver(measureBar).observe(dockEl)
+window.addEventListener('resize', measureBar)
+// WebKit ignores the margin in style.css when the Tab key moves the focus.
+document.addEventListener('focusin', ({ target }) => requestAnimationFrame(() => {
+  if (!(target instanceof HTMLElement) || !target.matches(':focus-visible') || dockEl.contains(target) || !barCovers()) return
+  const hidden = (target.closest('label') ?? target).getBoundingClientRect().bottom + 8 - dockEl.getBoundingClientRect().top
+  if (hidden > 0) window.scrollBy(0, hidden)
+}))
+
+// Browsers put old values back after a reload.
+for (const radio of modelFieldset.querySelectorAll('input')) radio.checked = radio.value === choice
+
+void initDemo()
+void startAssetLoad()

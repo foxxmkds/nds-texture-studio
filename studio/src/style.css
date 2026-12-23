@@ -1,0 +1,1255 @@
+/* Blue and white of a road sign for everything that is pressed or read, tarmac grey where textures lie,
+   kerb red only on the divider, marker yellow only on the visitor's own images. */
+:root {
+  --sign: #0f4da3;
+  --sign-deep: #0a3a7e;
+  --tarmac: #b7bdc4;
+  --ink: #16202b;
+  --kerb: #d1232a;
+  --marker: #ffc91f;
+  --paper: #ffffff;
+  --muted: #4b5866;
+  --line: #ccd3da;
+  --line-strong: #7f8b98;
+  --hover: #edf2f8;
+  --signs: "DIN Alternate", Bahnschrift, "DIN Next", "Avenir Next Condensed", "Roboto Condensed", "Ubuntu Condensed", "Avenir Next", "Segoe UI", sans-serif;
+  --text: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", Ubuntu, Cantarell, system-ui, sans-serif;
+  color-scheme: light;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html {
+  font-family: var(--text);
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--ink);
+  background: var(--paper);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--signs);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+a {
+  color: var(--sign);
+  text-underline-offset: 2px;
+}
+
+a:hover {
+  color: var(--sign-deep);
+}
+
+:focus-visible {
+  outline: 3px solid var(--sign);
+  outline-offset: 2px;
+}
+
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* What gets focus or is scrolled to must not end up behind the dock. app.ts keeps --bar at its height. */
+.workspace :is(a, button, input, summary, label, h2, .result) {
+  scroll-margin-bottom: calc(var(--bar, 0px) + 8px);
+}
+
+/* Buttons */
+
+.primary-button,
+.secondary-button,
+.sign-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: center;
+  text-decoration: none;
+}
+
+.primary-button {
+  min-height: 48px;
+  padding: 8px 20px;
+  font-family: var(--signs);
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--sign);
+}
+
+.primary-button:hover:not(:disabled) {
+  color: #ffffff;
+  background: var(--sign-deep);
+}
+
+.secondary-button {
+  min-height: 40px;
+  padding: 6px 14px;
+  font-weight: 600;
+  color: var(--sign);
+  background: var(--paper);
+  border-color: var(--sign);
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+:is(.primary-button, .secondary-button):disabled {
+  color: #5c6875;
+  background: #e3e7eb;
+  border-color: #e3e7eb;
+  cursor: default;
+}
+
+.text-button {
+  min-height: 32px;
+  padding: 4px 0;
+  color: var(--sign);
+  background: none;
+  border: 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.text-button:hover:not(:disabled) {
+  color: var(--sign-deep);
+  text-decoration-thickness: 2px;
+}
+
+.text-button:disabled {
+  color: #66727f;
+  text-decoration: none;
+  cursor: default;
+}
+
+/* Header */
+
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 20px;
+  min-height: 56px;
+  padding: 8px 16px;
+  color: #ffffff;
+  background: var(--sign);
+}
+
+.site-header :focus-visible {
+  outline-color: #ffffff;
+}
+
+.brand,
+.game-header,
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.brand-icon {
+  display: block;
+  border-radius: 3px;
+}
+
+.brand-name,
+.game-title {
+  font-family: var(--signs);
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.game-header {
+  padding-left: 20px;
+  border-left: 2px solid rgb(255 255 255 / 0.4);
+}
+
+.game-title {
+  overflow-wrap: anywhere;
+}
+
+.status-row {
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.status {
+  font-variant-numeric: tabular-nums;
+}
+
+.status.is-ready::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #7be08a;
+}
+
+.sign-button {
+  min-height: 34px;
+  padding: 2px 12px;
+  color: #ffffff;
+  background: transparent;
+  border-color: rgb(255 255 255 / 0.65);
+}
+
+.sign-button:hover:not(:disabled) {
+  color: var(--sign);
+  background: #ffffff;
+}
+
+.sign-button:disabled {
+  color: #c3d2e8;
+  border: 2px dashed rgb(255 255 255 / 0.4);
+  cursor: default;
+}
+
+/* Workspace. Stacked by default, three columns further down. */
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+body:not(.is-start) .intro > :not(.file-input) {
+  display: none;
+}
+
+/* Start: the picture fills the window, the sign stands in front of it. */
+
+.is-start .intro {
+  padding: 24px 20px;
+}
+
+.headline {
+  max-width: 20ch;
+  font-size: clamp(1.875rem, 1.5rem + 1.5vw, 2.75rem);
+  line-height: 1.04;
+  text-wrap: balance;
+}
+
+.games {
+  max-width: 40ch;
+  margin-top: 12px;
+}
+
+.drop-zone {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 24px 0;
+}
+
+.intro .privacy {
+  max-width: 46ch;
+}
+
+.legal {
+  margin-top: 16px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.intro:has(#rom-input:focus-visible) .file-button {
+  outline: 3px solid var(--sign);
+  outline-offset: 3px;
+}
+
+body.is-reading .file-button {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+/* Courses */
+
+.rail {
+  padding: 14px 10px 20px;
+  background: var(--paper);
+}
+
+.rail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding: 0 8px 6px;
+}
+
+.rail-title,
+.sheet-title,
+.own-title {
+  font-size: 1.25rem;
+}
+
+.rail-hint {
+  flex: 1 0 100%;
+  margin: 2px 0 6px;
+  color: var(--muted);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+}
+
+.rail-actions {
+  display: flex;
+  gap: 16px;
+}
+
+.other-game-note {
+  padding: 0 8px 10px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 34px 1fr;
+  align-items: stretch;
+  border-radius: 6px;
+}
+
+.row:hover {
+  background: var(--hover);
+}
+
+.row-box {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  place-self: center;
+  accent-color: var(--sign);
+  cursor: pointer;
+}
+
+.row-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 6px 8px 6px 2px;
+  text-align: left;
+  line-height: 1.25;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.row-count {
+  margin-left: auto;
+  flex: none;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+/* The course on the sheet has the sheet's colour, as if it were a tab of it. */
+.row.is-viewed {
+  background: var(--tarmac);
+}
+
+.is-viewed .row-name {
+  font-weight: 600;
+}
+
+.is-viewed .row-count {
+  color: var(--ink);
+}
+
+.row-shared {
+  margin-bottom: 8px;
+}
+
+.row-own {
+  margin-bottom: 4px;
+}
+
+.row-own::before,
+.tile.is-own::after {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: var(--marker);
+  border: 2px solid var(--ink);
+}
+
+.row-own::before {
+  place-self: center;
+}
+
+.cup-name {
+  font-family: var(--signs);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.cup-name::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 2px 0 0;
+  border: solid currentcolor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+
+.cup-name[aria-expanded="true"]::before {
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.cup-name .row-count {
+  font-family: var(--text);
+  font-weight: 600;
+  color: var(--sign);
+}
+
+.cup-name:has(.cup-chosen:not([hidden])) {
+  flex-wrap: wrap;
+}
+
+.cup-chosen {
+  flex: 1 0 100%;
+  margin: -6px 0 2px;
+  padding-left: 20px;
+  font-family: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 400;
+}
+
+.cup-courses {
+  margin: 0 0 8px 17px;
+  padding-left: 8px;
+  border-left: 2px solid var(--line);
+}
+
+/* Sheet */
+
+.middle {
+  background: var(--tarmac);
+}
+
+.sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  padding: 14px 16px 0;
+}
+
+.sheet-title {
+  scroll-margin-top: 10px;
+}
+
+.sheet-head .text-button {
+  color: var(--sign-deep);
+}
+
+.sheet-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.tiles {
+  display: flex;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 14px 16px 22px;
+  overflow-x: auto;
+}
+
+.tile {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.tile-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.tile-canvas {
+  display: block;
+  max-width: 100%;
+  image-rendering: pixelated;
+}
+
+.tile-canvas.is-smooth {
+  image-rendering: auto;
+}
+
+.tile:hover {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.tile:has(.tile-input:checked) {
+  outline: 4px solid var(--sign);
+  outline-offset: 2px;
+}
+
+.tile:has(.tile-input:focus-visible),
+.by-key .tile:has(.tile-input:focus) {
+  outline: 4px solid var(--sign);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 9px #ffffff, 0 0 0 12px var(--ink);
+  z-index: 1;
+}
+
+.tile.is-target {
+  outline: 4px dashed var(--ink);
+  outline-offset: 2px;
+  background: var(--marker);
+}
+
+.stage-viewport.is-target {
+  outline: 6px dashed var(--ink);
+  outline-offset: -6px;
+}
+
+.tile.is-waiting .tile-canvas {
+  opacity: 0.3;
+}
+
+.tile.is-own::after {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  pointer-events: none;
+}
+
+/* Comparison */
+
+.inspector {
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+}
+
+.stage-viewport {
+  position: relative;
+  height: clamp(240px, 46dvh, 420px);
+  overflow: hidden;
+  background: var(--tarmac);
+  cursor: ew-resize;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.stage-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.stage-tag {
+  position: absolute;
+  top: 10px;
+  padding: 3px 10px;
+  font-family: var(--signs);
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--sign);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.stage-tag-left {
+  left: 12px;
+}
+
+.stage-tag-right {
+  right: 12px;
+}
+
+.kerb {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 12px;
+  margin-left: -6px;
+  background: repeating-linear-gradient(180deg, var(--kerb) 0 16px, #ffffff 16px 32px);
+  pointer-events: none;
+}
+
+.stage:has(.stage-slider:focus-visible) .kerb {
+  outline: 3px solid var(--sign);
+  outline-offset: 2px;
+}
+
+.stage-bar {
+  padding: 10px 16px;
+}
+
+.stage-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+}
+
+.caption-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.caption-size {
+  font-variant-numeric: tabular-nums;
+}
+
+.caption-size,
+.caption-guess,
+.caption-crop {
+  color: var(--muted);
+}
+
+.stage-slider {
+  display: block;
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--sign);
+}
+
+.stage-slider:focus-visible {
+  outline: none;
+}
+
+.own {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--line);
+}
+
+.own-text {
+  max-width: 60ch;
+}
+
+.own-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+/* Result */
+
+.result {
+  display: grid;
+  gap: 12px;
+  padding: 20px 16px;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.result > * {
+  max-width: 72ch;
+}
+
+.result-heading {
+  font-size: 1.625rem;
+}
+
+.result.is-old .primary-button {
+  color: var(--sign);
+  background: var(--paper);
+  border-color: var(--sign);
+}
+
+.result.is-old .primary-button:hover {
+  background: var(--hover);
+}
+
+.result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.result-steps {
+  display: grid;
+  gap: 4px;
+  padding-left: 1.4em;
+}
+
+.result-skipped summary {
+  cursor: pointer;
+}
+
+.skipped-list {
+  max-height: 220px;
+  margin-top: 8px;
+  padding-left: 1.2em;
+  overflow: auto;
+}
+
+.skipped-list li {
+  overflow-wrap: anywhere;
+}
+
+/* Dock */
+
+.dock {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: var(--paper);
+}
+
+.alert-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  max-height: 34dvh;
+  padding: 10px 16px;
+  color: #ffffff;
+  background: #a5161d;
+  overflow-y: auto;
+}
+
+.alert {
+  max-width: 140ch;
+  padding: 3px 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.alert-close {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 1.375rem;
+  line-height: 1;
+  color: #ffffff;
+  background: none;
+  border: 2px solid rgb(255 255 255 / 0.7);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.alert-close:hover {
+  color: #a5161d;
+  background: #ffffff;
+}
+
+.alert-row :focus-visible {
+  outline-color: #ffffff;
+}
+
+.action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 28px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line-strong);
+}
+
+.model-fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.model-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.model-option input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--sign);
+}
+
+.model-fieldset:disabled .model-option {
+  color: #66727f;
+  cursor: default;
+}
+
+.action-idle,
+.action-working {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px 20px;
+  flex: 1 1 auto;
+}
+
+.action-text {
+  text-align: right;
+}
+
+.action-note {
+  font-weight: 600;
+}
+
+.action-summary,
+.progress-label {
+  font-variant-numeric: tabular-nums;
+}
+
+.progress-col {
+  flex: 1;
+  max-width: 560px;
+}
+
+.progress-label {
+  display: block;
+}
+
+.pack-progress {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin: 4px 0;
+  appearance: none;
+  border: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #d9dfe5;
+}
+
+.pack-progress::-webkit-progress-bar {
+  background: #d9dfe5;
+}
+
+.pack-progress::-webkit-progress-value {
+  background: var(--sign);
+}
+
+.pack-progress::-moz-progress-bar {
+  background: var(--sign);
+}
+
+.foreground-note {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+/* Help */
+
+.help {
+  width: min(680px, 100% - 32px);
+  max-height: min(800px, 100dvh - 32px);
+  padding: 20px 24px 28px;
+  border: 0;
+  border-radius: 8px;
+  overflow: auto;
+}
+
+.help::backdrop {
+  background: rgb(22 32 43 / 0.6);
+}
+
+.help-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.help-status:not(:empty) {
+  margin-top: 14px;
+  padding: 10px 14px;
+  font-weight: 600;
+  background: var(--hover);
+  border-left: 6px solid var(--sign);
+}
+
+.help-heading {
+  font-size: 1.625rem;
+}
+
+.help h3 {
+  margin: 20px 0 4px;
+  font-size: 1.125rem;
+}
+
+/* Dropping files. The frame leaves the textures visible, because one of them can be the target. */
+
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 24px;
+  border: 8px solid var(--marker);
+  pointer-events: none;
+}
+
+.drop-overlay-text {
+  padding: 12px 22px;
+  font-family: var(--signs);
+  font-size: 1.375rem;
+  font-weight: 700;
+  color: var(--ink);
+  background: var(--marker);
+  border-radius: 6px;
+}
+
+/* Small windows */
+
+@media (max-width: 899px) {
+  .site-header {
+    padding-inline: 12px;
+  }
+
+  .is-start .stage-bar {
+    padding-bottom: 20px;
+  }
+
+  .help-button {
+    margin-left: auto;
+  }
+
+  .status-row {
+    flex: 0 1 auto;
+  }
+}
+
+@media (max-width: 560px) {
+  .game-header {
+    order: 3;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    justify-content: space-between;
+  }
+
+  .status-row {
+    order: 4;
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .action-idle {
+    flex-wrap: wrap;
+  }
+
+  .action-text {
+    flex: 1 1 100%;
+    text-align: left;
+  }
+
+  .action-idle .primary-button {
+    width: 100%;
+  }
+
+  .row-name {
+    min-height: 44px;
+  }
+}
+
+/* Three columns that scroll on their own. The page itself stands still. */
+
+@media (min-width: 900px) and (min-height: 481px) {
+  body {
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  .dock {
+    position: static;
+  }
+
+  body:not(.is-start) .workspace {
+    display: grid;
+    grid-template: minmax(0, 1fr) / clamp(230px, 20vw, 300px) minmax(0, 1fr) clamp(330px, 36vw, 760px);
+  }
+
+  body:not(.is-start) .intro {
+    position: absolute;
+  }
+
+  /* app.ts keeps the textures in place when the result above them goes. */
+  .middle {
+    overflow-anchor: none;
+  }
+
+  .rail,
+  .middle,
+  .inspector {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* Even a short sheet can be scrolled past a finished pack. */
+  .sheet {
+    min-height: 100%;
+  }
+
+  .tiles {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .stage {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .stage-viewport {
+    flex: 1 0 clamp(220px, 46dvh, 300px);
+    height: auto;
+  }
+}
+
+/* The start picture behind the sign. Also in low, wide windows. */
+
+@media (min-width: 900px) {
+  .is-start .workspace {
+    position: relative;
+  }
+
+  .is-start .inspector {
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .is-start .stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .is-start .stage-viewport {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+
+  .is-start .stage-tag-left {
+    left: 536px;
+  }
+
+  .is-start .stage-bar {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .is-start .intro {
+    position: absolute;
+    z-index: 1;
+    top: 28px;
+    left: 28px;
+    width: 480px;
+    max-height: calc(100% - 84px);
+    padding: 28px 30px;
+    color: #ffffff;
+    background: var(--sign);
+    border: 3px solid #ffffff;
+    border-radius: 14px;
+    outline: 5px solid var(--sign);
+    overflow-y: auto;
+  }
+
+  .is-start .intro :is(.legal, a) {
+    color: #ffffff;
+  }
+
+  .is-start .file-button,
+  .is-start .file-button:hover:not(:disabled) {
+    color: var(--sign);
+    background: #ffffff;
+  }
+
+  .is-start .file-button:hover {
+    text-decoration: underline;
+  }
+
+  .is-start .intro:has(#rom-input:focus-visible) .file-button {
+    outline-color: var(--marker);
+  }
+
+  .is-start .intro a:focus-visible {
+    outline-color: #ffffff;
+  }
+}
+
+/* The whole sign must be readable, above all what happens to the file. */
+@media (min-width: 900px) and (max-height: 690px) {
+  .is-start .intro {
+    top: 14px;
+    left: 14px;
+    width: 500px;
+    max-height: calc(100% - 66px);
+    padding: 12px 22px;
+  }
+
+  .is-start .headline {
+    max-width: none;
+    font-size: 1.625rem;
+  }
+
+  .is-start .games {
+    margin-top: 6px;
+    max-width: none;
+  }
+
+  .is-start .drop-zone {
+    margin: 9px 0;
+  }
+
+  .is-start .intro .legal {
+    margin-top: 8px;
+  }
+}
+
+@media (min-width: 900px) and (max-height: 480px) {
+  .is-start .inspector {
+    min-height: 420px;
+  }
+}
+
+@media (max-height: 480px) {
+  .dock {
+    position: static;
+  }
+}
+
+/* Windows contrast themes remove backgrounds and shadows. */
+@media (forced-colors: active) {
+  .kerb,
+  .row-own::before,
+  .tile.is-own::after {
+    forced-color-adjust: none;
+  }
+
+  .pack-progress {
+    forced-color-adjust: none;
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .pack-progress::-webkit-progress-bar {
+    background: Canvas;
+  }
+
+  .pack-progress::-webkit-progress-value {
+    background: Highlight;
+  }
+
+  .pack-progress::-moz-progress-bar {
+    background: Highlight;
+  }
+
+  .row.is-viewed {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+
+  .tile:has(.tile-input:checked) {
+    outline-color: Highlight;
+  }
+
+  .tile:has(.tile-input:focus-visible),
+  .by-key .tile:has(.tile-input:focus) {
+    outline: 8px double Highlight;
+  }
+
+  .stage-tag,
+  .alert-row,
+  .dock {
+    border: 1px solid CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

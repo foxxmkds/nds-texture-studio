@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; style-src 'self'; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0f4da3">
+<title>NDS Texture Studio</title>
+<meta name="description" content="Makes HD texture packs for Nintendo DS games in your browser, from your own copy of the game. Nothing is uploaded.">
+<link rel="icon" type="image/svg+xml" href="./icon.svg">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body class="is-start">
+  <header class="site-header">
+    <div class="brand">
+      <img class="brand-icon" src="./icon.svg" alt="" width="24" height="24">
+      <span class="brand-name">NDS Texture Studio</span>
+    </div>
+    <div id="game-header" class="game-header" hidden>
+      <h1 id="game-title" class="game-title" tabindex="-1"></h1>
+      <button id="choose-another" class="sign-button" type="button">Change file</button>
+    </div>
+    <div class="status-row">
+      <p id="status" class="status" role="status" tabindex="-1">Loading the upscaler, 0 MB so far</p>
+      <p id="announcer" class="sr-only" role="status"></p>
+      <button id="retry" class="sign-button" type="button" hidden>Try again</button>
+    </div>
+    <button id="open-help" class="sign-button help-button" type="button">Help</button>
+  </header>
+
+  <main class="workspace">
+    <section id="intro" class="intro" aria-label="Game file">
+      <input id="rom-input" class="file-input" type="file" accept=".nds">
+      <h1 class="headline">HD textures for Nintendo&nbsp;DS games, made from your own copy</h1>
+      <p class="games">Best with Mario Kart&nbsp;DS. Also works with New Super Mario&nbsp;Bros. Other 3D games may work too.</p>
+      <div id="drop-zone" class="drop-zone">
+        <label class="primary-button file-button" for="rom-input">Choose your .nds file</label>
+        <p id="drop-hint" class="drop-hint">or drop it anywhere on this page</p>
+      </div>
+      <p class="privacy">Your ROM is processed on your device and never uploaded. Want to check? Once this page says Ready, turn off your internet. Everything still works.</p>
+      <p class="legal">Not affiliated with Nintendo. Upscaling models by <a href="./models/LICENSE.txt" target="_blank" rel="noopener">Real-ESRGAN</a>. <a href="https://github.com/foxxmkds/nds-texture-studio" target="_blank" rel="noopener">Code and guides on GitHub</a>.</p>
+    </section>
+
+    <section id="courses-panel" class="rail" aria-labelledby="rail-title" hidden>
+      <div class="rail-head">
+        <h2 id="rail-title" class="rail-title">Courses</h2>
+        <div class="rail-actions">
+          <button id="select-all" class="text-button" type="button">Select all</button>
+          <button id="clear-all" class="text-button" type="button">Clear</button>
+        </div>
+        <p id="rail-hint" class="rail-hint">Tick what goes into your pack. Click a name to see its textures.</p>
+      </div>
+      <p id="other-game-note" class="other-game-note" hidden></p>
+      <div id="own-row" class="row row-own" hidden>
+        <button id="view-own" class="row-name" type="button">Your images <span id="own-count" class="row-count"></span></button>
+      </div>
+      <div id="course-list" class="course-list"></div>
+    </section>
+
+    <div id="middle" class="middle" hidden>
+      <section id="result" class="result" role="region" aria-labelledby="result-heading" hidden>
+        <h2 id="result-heading" class="result-heading" tabindex="-1">Your texture pack is ready</h2>
+        <div class="result-actions">
+          <a id="save-pack" class="primary-button" href="#">Save texture pack</a>
+          <button id="another-pack" class="secondary-button" type="button">Make another pack</button>
+        </div>
+        <p id="result-old" class="result-old" hidden></p>
+        <p id="result-summary" class="result-summary"></p>
+        <p id="result-guessed" class="result-detail" hidden></p>
+        <p id="result-large" class="result-detail" hidden></p>
+        <details id="result-skipped" class="result-skipped" hidden>
+          <summary id="result-skipped-summary"></summary>
+          <ul id="result-skipped-list" class="skipped-list"></ul>
+        </details>
+        <ol class="result-steps">
+          <li>Unzip the file into its own folder.</li>
+          <li>In DeSmuME WiDeScreen, set the 3D rendering engine to SoftRasterizer.</li>
+          <li>Open HD Texture Packs from the Emulation menu on a Mac, or the Config menu on Windows and Linux. Choose the folder, turn on the texture pack, then select Apply / Reload. If the game is paused, resume it.</li>
+          <li>Turn the pack on again each time you start the emulator.</li>
+        </ol>
+        <p class="result-detail">No HD Texture Packs in the menu? <a href="https://github.com/foxxmkds/nds-texture-studio/blob/main/docs/load-a-pack.md" target="_blank" rel="noopener">Load the pack from a terminal</a>.</p>
+      </section>
+
+      <section class="sheet" aria-labelledby="sheet-title">
+        <div class="sheet-head">
+          <h2 id="sheet-title" class="sheet-title" tabindex="-1"></h2>
+          <p id="sheet-count" class="sheet-count"></p>
+          <button id="remove-all-own" class="text-button" type="button" hidden>Remove all</button>
+        </div>
+        <div id="tiles" class="tiles" role="radiogroup" aria-label="Textures"></div>
+      </section>
+    </div>
+
+    <section class="inspector" aria-label="Texture comparison">
+      <div id="stage" class="stage">
+        <div class="stage-viewport">
+          <canvas class="stage-canvas" aria-hidden="true"></canvas>
+          <span class="stage-tag stage-tag-left" aria-hidden="true">Original</span>
+          <span class="stage-tag stage-tag-right" aria-hidden="true">4×</span>
+          <div class="kerb" aria-hidden="true"></div>
+        </div>
+        <div class="stage-bar">
+          <p class="stage-caption">
+            <span id="stage-caption-main" class="caption-name"></span>
+            <span id="stage-caption-size" class="caption-size"></span>
+            <span id="stage-caption-guess" class="caption-guess" hidden>Colours are a guess</span>
+            <span class="caption-crop" hidden>Middle part shown</span>
+          </p>
+          <div class="stage-slider-wrap">
+            <label class="sr-only" for="stage-slider">Compare original and upscaled</label>
+            <input id="stage-slider" autocomplete="off" class="stage-slider" type="range" min="0" max="100" step="1" value="50">
+          </div>
+        </div>
+      </div>
+
+      <div id="own" class="own" hidden>
+        <h2 class="own-title">Use your own image</h2>
+        <p id="own-text" class="own-text"></p>
+        <div class="own-actions">
+          <input id="own-input" type="file" accept=".png,image/png" aria-label="Your own PNG for this texture" hidden>
+          <button id="choose-own" class="secondary-button" type="button">Choose a PNG</button>
+          <button id="remove-own" class="secondary-button" type="button" hidden>Remove PNG</button>
+        </div>
+        <div class="own-actions">
+          <button id="save-original" class="text-button" type="button">Save original PNG</button>
+          <button id="save-scaled" class="text-button" type="button" disabled>Save 4× PNG</button>
+          <input id="own-many-input" type="file" accept=".png,.zip,image/png,application/zip" multiple aria-label="Your own PNGs or a pack" hidden>
+          <button id="add-many" class="text-button" type="button">Add PNGs or a pack</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="dock" class="dock">
+    <div id="alert-row" class="alert-row" hidden>
+      <p id="alert" class="alert" role="alert"></p>
+      <button id="close-alert" class="alert-close" type="button" aria-label="Close message">×</button>
+    </div>
+    <div id="action-bar" class="action-bar" hidden>
+      <fieldset id="model-fieldset" class="model-fieldset">
+        <legend class="sr-only">Model</legend>
+        <label class="model-option">
+          <input type="radio" name="model" value="quality" autocomplete="off" checked>
+          <span>Best quality</span>
+        </label>
+        <label class="model-option">
+          <input type="radio" name="model" value="fast" autocomplete="off">
+          <span>Fast, about 3 times quicker</span>
+        </label>
+      </fieldset>
+
+      <div id="action-idle" class="action-idle">
+        <div class="action-text">
+          <p id="action-note" class="action-note" hidden></p>
+          <p id="action-summary" class="action-summary"></p>
+        </div>
+        <button id="create-pack" class="primary-button" type="button" disabled>Create texture pack</button>
+      </div>
+
+      <div id="action-working" class="action-working" hidden>
+        <div class="progress-col">
+          <label id="pack-progress-label" class="progress-label" for="pack-progress"></label>
+          <progress id="pack-progress" class="pack-progress" value="0" max="1"></progress>
+          <p class="foreground-note">Keep this window in front. Browsers slow down pages in the background.</p>
+        </div>
+        <button id="cancel-pack" class="secondary-button" type="button">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <dialog id="help" class="help" aria-labelledby="help-heading">
+    <div class="help-head">
+      <h2 id="help-heading" class="help-heading">Help</h2>
+      <button id="close-help" class="secondary-button" type="button">Close</button>
+    </div>
+    <p id="help-status" class="help-status" role="status"></p>
+    <h3>Which emulator do I need?</h3>
+    <p>DeSmuME WiDeScreen with HD Texture Packs in its menu. Version 1.2.0-rc1 does not have that menu yet, but loads packs when it is started from a terminal. <a href="https://github.com/foxxmkds/nds-texture-studio/blob/main/docs/load-a-pack.md" target="_blank" rel="noopener">How to load a pack</a></p>
+    <h3>Which file is needed?</h3>
+    <p>You need an .nds file, which is a copy of your own game card. If it is inside a ZIP archive, unzip it first and choose the .nds file inside.</p>
+    <h3>Which games work?</h3>
+    <p>Mario Kart DS works best: textures are sorted by course, and the USA and European versions are tested. Other games may work if they use Nintendo's own 3D file format, as New Super Mario Bros. does. Super Mario 64 DS and Tetris DS use formats of their own, so no textures are found. <a href="https://github.com/foxxmkds/nds-texture-studio/blob/main/docs/supported-games.md" target="_blank" rel="noopener">List of games</a></p>
+    <h3>How do I use my own images?</h3>
+    <p>Pick a texture and choose a PNG for it, or drop the PNG on it. To paint over a texture, save its 4× PNG, edit it and drop it anywhere on this page. The file name says where it belongs. The image must be 2, 4, 8, 16 or 32 times as large as the original. You can also add many PNGs or a pack at once, or drop a folder. Your images always go into the pack, also when their course is not ticked. To take them out, open Your images at the top of the list. <a href="https://github.com/foxxmkds/nds-texture-studio/blob/main/docs/custom-textures.md" target="_blank" rel="noopener">Guide to custom textures</a></p>
+    <h3>Why do menus and the HUD not change?</h3>
+    <p>Texture packs only replace 3D textures, such as roads, walls, karts, items and effects. Menus, fonts and the HUD are 2D graphics and stay as they are. In a game like New Super Mario Bros., that also goes for the backgrounds and most of the ground and blocks.</p>
+    <h3>How much memory does a pack use?</h3>
+    <p>DeSmuME loads a texture when the game shows it and keeps up to 256 MB of them. At 4×, a single Mario Kart DS course uses up to about 20 MB and Karts, items and effects adds about 50 MB. If textures stop changing after a while, select Apply / Reload, or restart the emulator.</p>
+    <h3>What if nothing changes in the game?</h3>
+    <p>Check that the 3D rendering engine is set to SoftRasterizer in DeSmuME WiDeScreen. Choose the folder that directly holds the PNG files, turn on the texture pack, then select Apply / Reload and resume the game. The emulator forgets this when it closes, so turn the pack on again after each start.</p>
+    <p class="legal">Not affiliated with Nintendo. Upscaling models by <a href="./models/LICENSE.txt" target="_blank" rel="noopener">Real-ESRGAN</a>. <a href="./licenses.txt" target="_blank" rel="noopener">All licences</a>. <a href="https://github.com/foxxmkds/nds-texture-studio" target="_blank" rel="noopener">Code and guides on GitHub</a>.</p>
+  </dialog>
+
+  <div id="drop-overlay" class="drop-overlay" aria-hidden="true" hidden>
+    <p id="drop-overlay-text" class="drop-overlay-text"></p>
+  </div>
+
+  <script type="module" src="/src/app.ts"></script>
+</body>
+</html>

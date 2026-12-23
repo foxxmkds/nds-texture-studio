@@ -1,75 +1,89 @@
-# NDS Texture Tools
+# NDS Texture Studio
 
-Use `nds-pack` to match your own PNGs to captured Nintendo DS **3D textures**. It reads a plain text map, checks the artwork and copies each tile under the filename the software renderer expects. You can package a different game or scene without editing C++.
+**Makes HD texture packs for Nintendo DS games, in your browser, from your own copy of the game.**
 
-## Quick start without a game
+[**Open NDS Texture Studio**](https://foxxmkds.github.io/nds-texture-studio/)
 
-You'll need CMake 3.16+, a C++17 compiler and libpng 1.6 with simplified I/O. Python 3.9+ runs the tests and the [synthetic example](examples/demo.py) using only its standard library. For a tools-only build, configure with `-DBUILD_TESTING=OFF` and skip the tests and demo.
+Choose your `.nds` file, look through the game's 3D textures, and save a pack with every texture at four times its size. You can also replace any texture with your own image. The pack works in the emulator [DeSmuME WiDeScreen](https://github.com/foxxmkds/desmume-widescreen).
 
-On macOS, install the Xcode command line tools and run `brew install cmake libpng pkgconf`. On Debian or Ubuntu, use `sudo apt-get install build-essential cmake libpng-dev pkg-config python3`. Run these commands from the repository root.
+![The start page: a race track, pixelated on the left of a red and white divider and sharp on the right](docs/images/start.webp)
 
-```sh
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --parallel 2
-(cd build && ctest --output-on-failure)
-python3 examples/demo.py out/demo
-./build/nds-pack catalog out/demo/captures
-./build/nds-pack build out/demo/pack out/demo/tiles out/demo/demo.map
-./build/nds-pack check out/demo/pack
-```
+- **Nothing to install.** It is a web page. Reading the game and enlarging the textures both happen in your browser.
+- **Nothing is uploaded.** Once the page says Ready, you can turn off your internet and everything still works.
+- **Your own artwork.** Drop a PNG on a texture, or add a whole folder at once.
+- **Your game file stays as it is.** The emulator swaps the textures while you play. Saves, physics and timing don't change.
 
-Look for `Checked 2 replacements`. Open `out/demo/demo.map` to see how two 16 × 8 checkerboards with different palettes share one 64 × 32 tile. Edit `out/demo/tiles/checks.png` and pick a fresh pack directory to try another build. The demo also requires a fresh output directory.
+## Make your first pack
 
-<details>
-<summary>Windows with Visual Studio, vcpkg and PowerShell</summary>
+1. Open the [page](https://foxxmkds.github.io/nds-texture-studio/) in Chrome, Edge, Firefox or Safari on a computer.
+2. Choose your `.nds` file, or drop it anywhere on the page.
+3. In Mario Kart DS, open a cup and tick the courses you want. Karts, items and effects are already ticked, and so is Mario Circuit in the Star Cup. Untick what you don't want. For other games, all textures are ticked.
+4. Choose **Best quality** or **Fast**, then press **Create texture pack**. For one course with all karts and items, Best quality takes about 1½ minutes on a fast computer (Apple M4 Max) and Fast about 30 seconds. Keep the window in front while it works.
+5. Save the ZIP, unzip it, and [load it in the emulator](docs/load-a-pack.md).
 
-Install the C++ desktop workload, CMake, Python and vcpkg. With `VCPKG_ROOT` pointing to your vcpkg checkout, run these commands from the repository root.
+![The page with a game open: courses on the left, textures in the middle, a comparison of one texture on the right](docs/images/textures.webp)
 
-```powershell
-& "$env:VCPKG_ROOT/vcpkg.exe" install libpng:x64-windows
-cmake -S . -B build -A x64 "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
-cmake --build build --config Release
-Push-Location build
-ctest -C Release --output-on-failure
-Pop-Location
-py -3 examples/demo.py out/demo
-./build/Release/nds-pack.exe catalog out/demo/captures
-./build/Release/nds-pack.exe build out/demo/pack out/demo/tiles out/demo/demo.map
-./build/Release/nds-pack.exe check out/demo/pack
-```
+*The pictures on this page show test textures drawn for this project, not textures from a game.*
 
-</details>
+## Guides
 
-## Use your own artwork
-
-1. Use a compatible software renderer to capture the scene into a private directory. Run `./build/nds-pack catalog /absolute/path/to/captures` to list the native filenames.
-2. Draw your replacement in a separate `tiles` folder. Preserve the sheet layout and transparent areas. Scale both axes equally by 2, 4, 8, 16 or 32, up to 4096 pixels per axis.
-3. Save a text file named `my.map`. Each line contains a tile name, whitespace and the **full filename from the catalog**. See [Making a pack](docs/how-it-works.md#making-a-pack) for a sample row and accepted filenames.
-4. Build and check the new pack.
-
-```sh
-./build/nds-pack build out/my-pack tiles my.map
-./build/nds-pack check out/my-pack
-```
-
-Prefer **RGBA8** for transparent tiles. WiDeScreen 1.1.1 reads indexed palette transparency but ignores the single transparent color in RGB and grayscale PNGs. The checker rejects those color keys and files larger than **64 MiB**. It warns if the mapped sheets together would exceed the **256 MiB** resident budget at four bytes per pixel. A larger pack can work when only some sheets are loaded at once. The renderer falls back to original textures when a sheet won't fit.
-
-## Capture and play
-
-[WiDeScreen 1.1.1 build instructions](https://github.com/foxxmkds/desmume-widescreen/blob/1.1.1/TEXTURE_PACKS.md) describe the emulator feature. Select **SoftRasterizer**. OpenGL bypasses these packs, and 2D screen graphics are outside their scope.
-
-| Emulator platform | How to enable the loader |
+| Guide | What it covers |
 | --- | --- |
-| Windows | The Visual Studio projects enable texture packs by default. |
-| Linux | Configure the CLI or GTK build with Meson `-Dtexture-packs=true`. |
-| macOS | Configure the Meson interface build with `-Dtexture-packs=true`. A host program must load `libdesmume.dylib` and select software rendering. The Cocoa Xcode project lacks this option. |
+| [Load a pack](docs/load-a-pack.md) | Getting the emulator, choosing the folder, what to do if nothing changes |
+| [Custom textures](docs/custom-textures.md) | Painting over a texture, sizes, file names, transparency, sharing your work |
+| [Supported games](docs/supported-games.md) | What works, what doesn't, and how to report another game |
+| [Command line tools](docs/command-line.md) | Building packs with scripts, and from textures captured in the emulator |
 
-Before launching the emulator or host, set `NDS_TEXTURE_DUMP` to an existing, empty, **absolute** directory for private captures. Visit the scene and quit. Unset the dump variable, set `NDS_TEXTURE_PACK` to the absolute path of your built pack, then restart. A match prints the key and scale to stderr. Restart again after changes. Keep captures, game files and third-party artwork separate from the tools.
+## Which games work?
 
-## Optional generators
+| Game | Status |
+| --- | --- |
+| Mario Kart DS (USA and Europe) | **Fully supported**, with textures sorted by cup and course |
+| New Super Mario Bros. (USA) | Works, but much of the game is 2D and stays as it is |
+| Super Mario 64 DS, Tetris DS | Don't work: they store their textures in formats of their own |
 
-The [procedural examples](docs/how-it-works.md#optional-generator-examples) draw six ground textures on all platforms. A macOS generator draws five additional scenery textures. These are fixed sets of surfaces. Supply your own artwork and map for another scene.
+Other games may work if they use Nintendo's own 3D file format, but we haven't tested any more yet. The quickest way to find out is to open yours. [More about supported games](docs/supported-games.md)
 
-## License
+## Questions
 
-The distribution license for these tools is still undecided.
+**Do I need a powerful computer?** Any recent one will do, but it needs about 1.5 GB of free memory for one course, and over 2 GB for a whole game. An older computer takes longer. The page also opens on a phone, but we haven't tested making packs on one.
+
+**Does it change menus, text or the HUD (the lap counter, item box and other displays during a race)?** No. Packs replace 3D textures only. Menus, fonts, maps and most of a 2D game are drawn in another way.
+
+**Does it work in melonDS, on a flashcard or on a real DS?** No. The packs are made for DeSmuME WiDeScreen.
+
+**Where do I get an `.nds` file?** From your own game card. The file is a copy of the whole card, also called a ROM or dump. A computer can't read the card by itself: you need a card reader made for DS games, or a modified console with a tool that copies cards. This project does not offer games and can't help you find them.
+
+**Can I share a pack?** An upscaled pack still contains the game's artwork, which belongs to its owners. Images you drew yourself are yours to share. [How to share only those](docs/custom-textures.md#share-your-work)
+
+**How can I check that nothing is uploaded?** Turn off your internet once the page says Ready. The page also carries a [Content Security Policy](studio/index.html) that stops its code from sending anything to other sites or loading anything from them, and a test watches every request.
+
+## How it works
+
+The page reads the file system inside the ROM, unpacks its archives and finds the textures of the 3D models, animations and particle effects. Each one is decoded exactly as the console would show it. A small AI model then enlarges it four times. Edges of cut-out textures stay hard, and textures that repeat still fit together at the seams.
+
+DeSmuME WiDeScreen recognises a texture by the SHA-256 of its original pixels. That fingerprint is the file name of the replacement, so the page has to match the emulator to the last pixel. For Mario Kart DS this was checked against 54 races recorded in the emulator.
+
+Two models from [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) do the enlarging: `realesr-general-x4v3` for Best quality and `realesr-animevideov3` for Fast. They run in [ONNX Runtime Web](https://github.com/microsoft/onnxruntime).
+
+## Build it yourself
+
+You need Node.js 22.18 or newer.
+
+```sh
+git clone https://github.com/foxxmkds/nds-texture-studio.git
+cd nds-texture-studio/studio
+npm ci
+npm run build
+npm run preview
+```
+
+[studio/README.md](studio/README.md) explains the source files and the tests. The C++ tools in `src/` are separate, see [Command line tools](docs/command-line.md).
+
+Bug reports are welcome. Please name the game, its region, your browser and what you saw. **Never attach a ROM or textures from a game.**
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The models and libraries have [their own licences](studio/public/licenses.txt).
+
+This project is not affiliated with Nintendo. Mario Kart, New Super Mario Bros. and Nintendo DS are trademarks of Nintendo.

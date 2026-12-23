@@ -25,3 +25,4 @@ private/
 *.log
 .DS_Store
 __pycache__/
+!/docs/images/*.webp

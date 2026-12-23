@@ -20,7 +20,7 @@ Save the map as `my.map` and place the replacement in `tiles/checks.png`. For th
 ./build/nds-pack check out/my-pack
 ```
 
-The builder validates all rows, decodes PNGs and copies only listed files. It rejects duplicate keys, invalid dimensions, paths outside the tile folder and existing output directories. The checker verifies filenames, dimensions and decodability. It cannot tell whether a drawing fits the intended surface. See the [loader limits and setup](../README.md#use-your-own-artwork) before testing in the emulator.
+The builder validates all rows, decodes PNGs and copies only listed files. It rejects duplicate keys, invalid dimensions, paths outside the tile folder and existing output directories. The checker verifies filenames, dimensions and decodability. It cannot tell whether a drawing fits the intended surface. See the [loader limits and setup](command-line.md#use-your-own-artwork) before testing in the emulator.
 
 ## Why the filename stays the same
 

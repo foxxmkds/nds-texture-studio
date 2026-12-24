@@ -648,10 +648,19 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
     const { page } = await visit(t, { viewport: { width: 900, height: 481 } })
     await ready(page)
     // The promise about the file is readable without scrolling, and an error does not cover the slider.
-    for (const size of [{ width: 900, height: 481 }, { width: 1024, height: 500 }, { width: 1280, height: 640 }]) {
-      await page.setViewportSize(size)
-      assert.ok(await page.evaluate(() => { const e = document.querySelector('#intro'); return e.scrollHeight <= e.clientHeight + 1 }), `the sign is cut at ${size.height}`)
+    // Verdana stands for the widest fonts a visitor's system may use.
+    for (const font of ['', 'Verdana, "DejaVu Sans"']) {
+      await page.evaluate(font => {
+        const sheet = new CSSStyleSheet()
+        if (font) sheet.replaceSync(`* { font-family: ${font} !important }`)
+        document.adoptedStyleSheets = [sheet]
+      }, font)
+      for (const [width, height] of [[900, 481], [1024, 500], [900, 561], [1280, 640], [900, 660], [1280, 720], [1100, 741], [1100, 801]]) {
+        await page.setViewportSize({ width, height })
+        assert.ok(await page.evaluate(() => { const e = document.querySelector('#intro'); return e.scrollHeight <= e.clientHeight + 1 }), `the sign is cut at ${width} × ${height} ${font}`)
+      }
     }
+    await page.evaluate(() => { document.adoptedStyleSheets = [] })
     await page.setViewportSize({ width: 900, height: 481 })
     await choose(page, nds([0x50, 0x4b, 3, 4, ...new Uint8Array(500)]))
     await page.getByRole('alert').getByText('This is a ZIP file.').waitFor()

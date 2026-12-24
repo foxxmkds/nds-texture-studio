@@ -1,0 +1,20 @@
+name: Test on macOS
+
+# Started by hand: GitHub's macOS runners are often not available, which would
+# mark every push as failed. Run it after changing the command line tools.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: brew install libpng pkgconf
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --parallel 2
+      - run: ctest --test-dir build --output-on-failure

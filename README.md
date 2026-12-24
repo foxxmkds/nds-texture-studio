@@ -23,6 +23,8 @@ Choose your `.nds` file, look through the game's 3D textures, and save a pack wi
 
 ![The page with a game open: courses on the left, textures in the middle, a comparison of one texture on the right](docs/images/textures.webp)
 
+![The finished pack: a button that saves the ZIP and the steps for loading it in the emulator](docs/images/ready.webp)
+
 *The pictures on this page show test textures drawn for this project, not textures from a game.*
 
 ## Guides

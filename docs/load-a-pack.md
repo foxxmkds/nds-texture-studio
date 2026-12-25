@@ -14,7 +14,7 @@ Open the [releases page](https://github.com/foxxmkds/desmume-widescreen/releases
 
 Take the one that starts with **`desmume-widescreen`**, not `desmume-interface`. Unzip it into a folder of its own. On a Mac, move DeSmuME to your Applications folder.
 
-The steps below need version 1.2.0-rc2 or newer. It is a test version. On Windows, automated tests check it, but nobody has played with it by hand yet. Please [report](https://github.com/foxxmkds/nds-texture-studio/issues) what doesn't work.
+The steps below need version 1.2.0-rc2 or newer. It is a test version. On Windows, automated tests check it, but nobody has played with it by hand yet. Please [report](https://github.com/foxxmkds/desmume-widescreen/issues) what doesn't work.
 
 On Linux, start `desmume` in the `gtk` folder. If a double click does nothing, open a terminal in the unzipped folder and enter `./gtk/desmume`. The program in the `cli` folder has no menus.
 

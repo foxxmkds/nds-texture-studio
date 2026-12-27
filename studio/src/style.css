@@ -1,26 +1,32 @@
-/* The colours come in three schemes, see src/settings.ts. In all of them marker yellow is only on the visitor's own
-   images, and the divider is a red and white kerb. tests/settings.test.mjs checks that everything can be read. */
+/* The frame is that of the console's own menu: a fine grid, corners in steps, and a favourite colour out of sixteen.
+   src/settings.ts works out the shades of that colour. Marker yellow is only on the visitor's own images, and the divider
+   is a red and white kerb. tests/settings.test.mjs checks that everything can be read in every combination. */
 :root {
   color-scheme: dark;
-  /* Header and the sign on the start page */
-  --head: #1b1c1d;
-  --sign: #1b1c1d;
-  --call: #dc3033;
-  --call-ink: #ffffff;
-  /* The main button */
+  /* The favourite colour, here red on a dark page */
   --main: #dc3033;
-  --main-deep: #a8151c;
-  /* Links, other buttons and controls */
+  --main-ink: #ffffff;
+  --main-deep: #ac2528;
+  --main-edge: #dc3033;
+  /* Links and lines of other buttons */
   --accent: #f3f3f1;
   --accent-deep: #ffffff;
+  /* Header and the sign on the start page */
+  --head: #17191b;
+  --head-ink: #ffffff;
+  --head-line: var(--main);
+  --call: var(--main);
+  --call-ink: var(--main-ink);
   /* Surfaces and text */
-  --paper: #2a2b2d;
+  --shell: #1c1e20;
+  --grid: #26292b;
+  --paper: #2a2c2f;
   --ink: #f3f3f1;
   --muted: #b9bbbc;
-  --line: #505254;
+  --line: #484b4f;
   --line-strong: #8d8f91;
-  --hover: #393b3d;
-  --off: #3a3c3e;
+  --hover: #383b3f;
+  --off: #383b3f;
   --off-ink: #a3a6a8;
   /* Behind the textures */
   --tarmac: #4a4c4e;
@@ -28,72 +34,43 @@
   --checker: #464849;
   --tarmac-ink: #f3f3f1;
   --selection: #ffffff;
-  --tag: #1b1c1d;
-  /* Errors. Not red here, because the main button is. */
+  /* Errors. Not red here, because the main button can be. */
   --alert: #f3f3f1;
   --alert-ink: #8c1016;
   --kerb: #d1232a;
   --marker: #ffc91f;
   --marker-ink: #16202b;
-  /* How large the comparison is. src/settings.ts lets the visitor choose. */
-  --preview: 1;
-  --side: clamp(330px, 36vw, 760px);
+  /* The columns. The visitor can drag the right one, see src/edge.ts. */
+  --rail: clamp(230px, 20vw, 300px);
+  --hinge: 14px;
+  --side-share: 36vw;
+  --side: clamp(280px, var(--side-share), 100vw - var(--rail) - var(--hinge) - 220px);
   --signs: "DIN Alternate", Bahnschrift, "DIN Next", "Avenir Next Condensed", "Roboto Condensed", "Ubuntu Condensed", "Avenir Next", "Segoe UI", sans-serif;
   --text: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", Ubuntu, Cantarell, system-ui, sans-serif;
 }
 
-:root[data-colours="green"] {
+:root[data-page="light"] {
   color-scheme: light;
-  --head: #1a6b2f;
-  --sign: #1a6b2f;
-  --call: #ffffff;
-  --call-ink: #1a6b2f;
-  --main: #1a6b2f;
-  --main-deep: #11501f;
-  --accent: #1a6b2f;
-  --accent-deep: #11501f;
-  --paper: #ffffff;
-  --ink: #17211a;
-  --muted: #4d5a51;
-  --line: #d3dad5;
-  --line-strong: #7d8a81;
-  --hover: #edf5ee;
-  --off: #e4e9e5;
-  --off-ink: #5a665e;
-  --tarmac: #e9ecea;
-  --stage: #dfe3e0;
-  --checker: #cfd5d1;
-  --tarmac-ink: #17211a;
-  --selection: #d1232a;
-  --tag: #1a6b2f;
-  --alert: #a5161d;
-  --alert-ink: #ffffff;
-}
-
-:root[data-colours="blue"] {
-  color-scheme: light;
-  --head: #0f4da3;
-  --sign: #0f4da3;
-  --call: #ffffff;
-  --call-ink: #0f4da3;
-  --main: #0f4da3;
-  --main-deep: #0a3a7e;
-  --accent: #0f4da3;
-  --accent-deep: #0a3a7e;
-  --paper: #ffffff;
-  --ink: #16202b;
-  --muted: #4b5866;
-  --line: #ccd3da;
-  --line-strong: #7f8b98;
-  --hover: #edf2f8;
-  --off: #e3e7eb;
-  --off-ink: #5c6875;
-  --tarmac: #b7bdc4;
-  --stage: #b7bdc4;
-  --checker: #a6adb5;
-  --tarmac-ink: #16202b;
-  --selection: #0f4da3;
-  --tag: #0f4da3;
+  --head: var(--main);
+  --head-ink: var(--main-ink);
+  --head-line: var(--main-edge);
+  --call: var(--main-ink);
+  --call-ink: var(--main);
+  --shell: #dde2e6;
+  --grid: #d1d7dc;
+  --paper: #f7f8f9;
+  --ink: #1b2024;
+  --muted: #4c565e;
+  --line: #c9cfd4;
+  --line-strong: #737d85;
+  --hover: #e7ebee;
+  --off: #e0e4e7;
+  --off-ink: #59636b;
+  --tarmac: #c9cfd4;
+  --stage: #c9cfd4;
+  --checker: #bbc2c8;
+  --tarmac-ink: #1b2024;
+  --selection: var(--main-edge);
   --alert: #a5161d;
   --alert-ink: #ffffff;
 }
@@ -115,20 +92,13 @@
   --selection: #16202b;
 }
 
-:root[data-preview="small"] {
-  --preview: 0.7;
+/* A layout sets both sizes. What the visitor drags is set on the page itself, and that counts more. */
+:root[data-layout="textures"] {
+  --side-share: 25vw;
 }
 
-:root[data-preview="large"] {
-  --preview: 1.35;
-}
-
-:root[data-side="narrow"] {
-  --side: clamp(300px, 28vw, 560px);
-}
-
-:root[data-side="wide"] {
-  --side: clamp(380px, 46vw, 1000px);
+:root[data-layout="comparison"] {
+  --side-share: 50vw;
 }
 
 *,
@@ -191,7 +161,7 @@ a:hover {
 
 :focus-visible {
   outline: 3px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: 4px;
 }
 
 /* What lies behind the textures can be any colour. Only this one always shows on it. */
@@ -202,6 +172,28 @@ a:hover {
 
 [tabindex="-1"]:focus {
   outline: none;
+}
+
+/* Corners in steps, as on a small screen with large pixels. --edge is the colour of the line around it. */
+.primary-button,
+.secondary-button,
+.text-button:hover:not(:disabled),
+.sign-button,
+.segments,
+.swatches label,
+.look-name:has(:checked),
+.look-plus,
+.filter-editor input:is([type="text"], [type="color"]),
+.setting-colour input,
+.row-box,
+.alert-close,
+.help,
+.settings,
+.drop-overlay-text,
+.is-start .stage-tag {
+  border: 0;
+  border-radius: 0;
+  box-shadow: 0 -2px 0 0 var(--edge), 0 2px 0 0 var(--edge), -2px 0 0 0 var(--edge), 2px 0 0 0 var(--edge);
 }
 
 .sr-only {
@@ -227,68 +219,198 @@ a:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid transparent;
-  border-radius: 6px;
+  margin: 2px;
   cursor: pointer;
   text-align: center;
   text-decoration: none;
 }
 
 .primary-button {
-  min-height: 48px;
-  padding: 8px 20px;
+  --edge: var(--main-edge);
+  min-height: 44px;
+  padding: 6px 20px;
   font-family: var(--signs);
   font-size: 1.125rem;
   font-weight: 700;
-  color: #ffffff;
+  color: var(--main-ink);
   background: var(--main);
 }
 
 .primary-button:hover:not(:disabled) {
-  color: #ffffff;
+  color: var(--main-ink);
   background: var(--main-deep);
 }
 
 .secondary-button {
-  min-height: 40px;
-  padding: 6px 14px;
+  --edge: var(--accent);
+  min-height: 34px;
+  padding: 3px 14px;
   font-weight: 600;
   color: var(--accent);
   background: var(--paper);
-  border-color: var(--accent);
 }
 
 .secondary-button:hover:not(:disabled) {
-  background: var(--hover);
+  color: var(--paper);
+  background: var(--accent);
 }
 
 :is(.primary-button, .secondary-button):disabled {
+  --edge: var(--off);
   color: var(--off-ink);
   background: var(--off);
-  border-color: var(--off);
   cursor: default;
 }
 
+/* It moves in by its padding, so that its text lines up with the text around it. */
 .text-button {
-  min-height: 32px;
-  padding: 4px 0;
+  --edge: var(--hover);
+  min-height: 30px;
+  margin-inline: -8px;
+  padding: 3px 8px;
+  font-weight: 600;
   color: var(--accent);
   background: none;
   border: 0;
-  text-decoration: underline;
-  text-underline-offset: 3px;
   cursor: pointer;
 }
 
 .text-button:hover:not(:disabled) {
   color: var(--accent-deep);
-  text-decoration-thickness: 2px;
+  background: var(--hover);
 }
 
 .text-button:disabled {
   color: var(--off-ink);
-  text-decoration: none;
   cursor: default;
+}
+
+:is(.primary-button, .secondary-button, .sign-button):active:not(:disabled) {
+  translate: 0 1px;
+}
+
+/* One out of a few, next to each other. */
+
+.segments {
+  --edge: var(--line-strong);
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin: 2px;
+  padding: 0;
+  background: var(--line-strong);
+}
+
+.segments label {
+  background: var(--paper);
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 3px 12px;
+  text-align: center;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.segments input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.segments label:hover {
+  background: var(--hover);
+}
+
+.segments label:has(:checked) {
+  font-weight: 600;
+  color: var(--main-ink);
+  background: var(--main);
+}
+
+/* A colour that hardly differs from the page gets a line. */
+.segments label:has(:checked) {
+  outline: 2px solid var(--main-edge);
+  outline-offset: 0;
+}
+
+.segments label:has(:focus-visible),
+.by-key .segments label:has(:focus) {
+  z-index: 1;
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* The page may be light where the textures lie on something dark. */
+.size-field .segments label:has(:focus-visible),
+.by-key .size-field .segments label:has(:focus) {
+  outline-color: var(--tarmac-ink);
+}
+
+.segments:disabled label {
+  color: var(--off-ink);
+  background: var(--off);
+  outline: none;
+  cursor: default;
+}
+
+/* Sliders. The knob is a key, not a dot. */
+
+.look-slider input {
+  --knob: var(--main);
+  --knob-edge: var(--main-edge);
+  --track: linear-gradient(var(--line-strong) 0 0) center / 100% 4px no-repeat;
+  width: 100%;
+  height: 26px;
+  margin: 0;
+  background: var(--track);
+  appearance: none;
+  cursor: pointer;
+}
+
+/* These go both ways from the middle. */
+.look-slider input[min^="-"] {
+  background: linear-gradient(var(--line-strong) 0 0) center / 4px 14px no-repeat, var(--track);
+}
+
+.look-slider input::-webkit-slider-thumb {
+  width: 12px;
+  height: 20px;
+  appearance: none;
+  background: var(--knob);
+  border: 0;
+  border-radius: 0;
+  box-shadow: 0 -2px 0 0 var(--knob-edge), 0 2px 0 0 var(--knob-edge), -2px 0 0 0 var(--knob-edge), 2px 0 0 0 var(--knob-edge);
+}
+
+.look-slider input::-moz-range-thumb {
+  width: 12px;
+  height: 20px;
+  background: var(--knob);
+  border: 0;
+  border-radius: 0;
+  box-shadow: 0 -2px 0 0 var(--knob-edge), 0 2px 0 0 var(--knob-edge), -2px 0 0 0 var(--knob-edge), 2px 0 0 0 var(--knob-edge);
+}
+
+.look-slider input:disabled {
+  --knob: var(--off);
+  --knob-edge: var(--line-strong);
+  cursor: default;
+}
+
+/* The edges between the areas can be dragged. They look like the hinge between two screens. */
+
+.edge {
+  display: none;
 }
 
 /* Header */
@@ -300,12 +422,13 @@ a:hover {
   gap: 6px 20px;
   min-height: 56px;
   padding: 8px 16px;
-  color: #ffffff;
+  color: var(--head-ink);
   background: var(--head);
+  border-bottom: 4px solid var(--head-line);
 }
 
 .site-header :focus-visible {
-  outline-color: #ffffff;
+  outline-color: var(--head-ink);
 }
 
 .brand,
@@ -319,7 +442,6 @@ a:hover {
 
 .brand-icon {
   display: block;
-  border-radius: 3px;
 }
 
 .brand-name,
@@ -355,29 +477,30 @@ a:hover {
 .status.is-ready::before {
   content: "";
   display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-right: 8px;
-  border-radius: 50%;
-  background: #7be08a;
+  width: 8px;
+  height: 8px;
+  margin: 0 10px 0 2px;
+  background: #5fe07a;
+  box-shadow: 0 -2px 0 0 currentcolor, 0 2px 0 0 currentcolor, -2px 0 0 0 currentcolor, 2px 0 0 0 currentcolor;
 }
 
 .sign-button {
-  min-height: 34px;
+  --edge: var(--head-ink);
+  min-height: 30px;
   padding: 2px 12px;
-  color: #ffffff;
-  background: transparent;
-  border-color: rgb(255 255 255 / 0.65);
+  color: var(--head-ink);
+  background: var(--head);
 }
 
-.sign-button:hover:not(:disabled) {
+/* While its panel is open, the button stays pressed. */
+.sign-button:hover:not(:disabled),
+body:has(#settings:popover-open) #open-settings {
   color: var(--head);
-  background: #ffffff;
+  background: var(--head-ink);
 }
 
 .sign-button:disabled {
-  color: rgb(255 255 255 / 0.8);
-  border: 2px dashed rgb(255 255 255 / 0.4);
+  opacity: 0.75;
   cursor: default;
 }
 
@@ -423,7 +546,7 @@ body:not(.is-start) .intro > :not(.file-input) {
 
 .games {
   max-width: 40ch;
-  margin-top: 12px;
+  margin-top: 18px;
 }
 
 .drop-zone {
@@ -445,8 +568,8 @@ body:not(.is-start) .intro > :not(.file-input) {
 }
 
 .intro:has(#rom-input:focus-visible) .file-button {
-  outline: 3px solid var(--sign);
-  outline-offset: 3px;
+  outline: 3px solid var(--accent);
+  outline-offset: 5px;
 }
 
 body.is-reading .file-button {
@@ -456,9 +579,19 @@ body.is-reading .file-button {
 
 /* Courses */
 
-.rail {
-  padding: 14px 10px 20px;
+/* Where a column has nothing on it, its grid shows. */
+.rail,
+.inspector {
+  background:
+    linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 14px 14px,
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 14px 14px,
+    var(--shell);
+}
+
+.rail-paper {
+  padding: 14px 10px 16px;
   background: var(--paper);
+  border-bottom: 2px solid var(--line);
 }
 
 .rail-head {
@@ -496,7 +629,6 @@ body.is-reading .file-button {
   display: grid;
   grid-template-columns: 34px 1fr;
   align-items: stretch;
-  border-radius: 6px;
 }
 
 .row:hover {
@@ -504,12 +636,37 @@ body.is-reading .file-button {
 }
 
 .row-box {
-  width: 18px;
-  height: 18px;
+  --edge: var(--line-strong);
+  position: relative;
+  width: 14px;
+  height: 14px;
   margin: 0;
   place-self: center;
-  accent-color: var(--accent);
+  background: var(--paper);
+  appearance: none;
   cursor: pointer;
+}
+
+.row-box:is(:checked, :indeterminate) {
+  --edge: var(--main-edge);
+  background: var(--main);
+}
+
+.row-box::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.row-box:checked::before {
+  background: var(--main-ink);
+  clip-path: polygon(0 50%, 18% 34%, 40% 56%, 82% 10%, 100% 26%, 40% 88%);
+}
+
+.row-box:indeterminate::before {
+  inset: 5px 2px;
+  background: var(--main-ink);
+  clip-path: none;
 }
 
 .row-name {
@@ -523,7 +680,6 @@ body.is-reading .file-button {
   line-height: 1.25;
   background: none;
   border: 0;
-  border-radius: 6px;
   cursor: pointer;
 }
 
@@ -547,7 +703,7 @@ body.is-reading .file-button {
 }
 
 .is-viewed .row-box {
-  accent-color: var(--tarmac-ink);
+  --edge: var(--tarmac-ink);
 }
 
 .is-viewed .row-count {
@@ -645,6 +801,52 @@ body.is-reading .file-button {
   color: var(--tarmac-ink);
 }
 
+.sheet-head .text-button:hover:not(:disabled) {
+  color: var(--accent-deep);
+}
+
+/* Three squares, from small to large. */
+.size-field {
+  align-self: center;
+  margin-left: auto;
+}
+
+.size-field legend,
+.size-field span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.size-field label {
+  width: 34px;
+  min-height: 26px;
+  padding: 0;
+  color: var(--ink);
+}
+
+.size-field label::before {
+  content: "";
+  width: var(--square);
+  height: var(--square);
+  background: currentcolor;
+}
+
+.size-field [data-value="small"] {
+  --square: 6px;
+}
+
+.size-field [data-value="medium"] {
+  --square: 10px;
+}
+
+.size-field [data-value="large"] {
+  --square: 16px;
+}
+
 .sheet-count {
   font-variant-numeric: tabular-nums;
 }
@@ -734,12 +936,11 @@ body.is-reading .file-button {
   container: inspector / inline-size;
   display: flex;
   flex-direction: column;
-  background: var(--paper);
 }
 
 .stage-viewport {
   position: relative;
-  height: clamp(240px, 46dvh * var(--preview), 420px * var(--preview));
+  height: clamp(240px, 46dvh, 420px);
   overflow: hidden;
   background: var(--stage);
   cursor: ew-resize;
@@ -777,10 +978,10 @@ body.is-reading .file-button {
 .is-start .stage-tag {
   position: absolute;
   top: 10px;
-  padding: 3px 10px;
-  color: #ffffff;
-  background: var(--tag);
-  border-radius: 4px;
+  padding: 1px 10px;
+  color: var(--head-ink);
+  background: var(--head);
+  --edge: var(--head);
   pointer-events: none;
 }
 
@@ -802,13 +1003,58 @@ body.is-reading .file-button {
   pointer-events: none;
 }
 
+/* The handle: two arrows, in steps as well. */
+.kerb::before,
+.kerb::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 36px;
+  height: 24px;
+  margin-left: -18px;
+  background: #ffffff;
+  box-shadow: 0 -2px 0 0 #17191b, 0 2px 0 0 #17191b, -2px 0 0 0 #17191b, 2px 0 0 0 #17191b;
+}
+
+.kerb::after {
+  background: #17191b;
+  box-shadow: none;
+  clip-path: polygon(
+    6px 11px, 8px 11px, 8px 9px, 10px 9px, 10px 7px, 12px 7px, 12px 5px, 14px 5px, 14px 12px,
+    22px 12px, 22px 5px, 24px 5px, 24px 7px, 26px 7px, 26px 9px, 28px 9px, 28px 11px, 30px 11px,
+    30px 13px, 28px 13px, 28px 15px, 26px 15px, 26px 17px, 24px 17px, 24px 19px, 22px 19px, 22px 12px,
+    14px 12px, 14px 19px, 12px 19px, 12px 17px, 10px 17px, 10px 15px, 8px 15px, 8px 13px, 6px 13px
+  );
+}
+
+.stage-viewport:is(:hover, .is-dragging) .kerb::before {
+  background: var(--main);
+}
+
+.stage-viewport:is(:hover, .is-dragging) .kerb::after {
+  background: var(--main-ink);
+}
+
+/* The same divider for keys and screen readers. The kerb shows where it is. */
+.stage-slider {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .stage:has(.stage-slider:focus-visible) .kerb {
   outline: 3px solid var(--tarmac-ink);
   outline-offset: 2px;
 }
 
 .stage-bar {
-  padding: 10px 16px;
+  padding: 8px 16px;
+  background: var(--paper);
 }
 
 body:not(.is-start) .stage-bar {
@@ -816,7 +1062,6 @@ body:not(.is-start) .stage-bar {
   grid-template-columns: auto minmax(40%, 1fr) minmax(0, auto);
   align-items: baseline;
   gap: 0 12px;
-  padding: 6px 16px 12px;
 }
 
 /* With large text or little width, the name has a line of its own. */
@@ -826,7 +1071,7 @@ body:not(.is-start) .stage-bar {
   }
 
   body:not(.is-start) .stage-caption {
-    grid-row: 3;
+    grid-row: 2;
     grid-column: 1 / -1;
   }
 
@@ -834,11 +1079,6 @@ body:not(.is-start) .stage-bar {
     justify-self: end;
     max-width: 100%;
   }
-}
-
-body:not(.is-start) .stage-slider-wrap {
-  grid-row: 1;
-  grid-column: 1 / -1;
 }
 
 .stage-caption {
@@ -868,18 +1108,6 @@ body:not(.is-start) .stage-caption {
   color: var(--muted);
 }
 
-.stage-slider {
-  display: block;
-  width: 100%;
-  height: 28px;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-.stage-slider:focus-visible {
-  outline: none;
-}
-
 .caption-look {
   font-weight: 600;
 }
@@ -889,27 +1117,26 @@ body:not(.is-start) .stage-caption {
 /* --room is 1 where the controls have space around them, and 0 where they stand close together. */
 .tools {
   --room: 1;
-  border-top: 1px solid var(--line);
 }
 
+/* Two folders. The open one is one piece with the paper below it. */
 .tabs {
   display: flex;
-  gap: 20px;
-  padding: 0 16px;
-  border-bottom: 1px solid var(--line);
+  gap: 6px;
+  padding: 8px 10px 0;
+  border-bottom: 2px solid var(--line-strong);
 }
 
 .tab {
-  min-height: calc(38px + 6px * var(--room));
-  margin-bottom: -1px;
-  padding: calc(6px + 3px * var(--room)) 0 calc(3px + 2px * var(--room));
+  min-height: calc(32px + 4px * var(--room));
+  padding: calc(3px + 2px * var(--room)) 14px calc(2px + 2px * var(--room));
   font-family: var(--signs);
   font-size: 1.125rem;
   font-weight: 700;
   color: var(--muted);
-  background: none;
+  background: var(--hover);
   border: 0;
-  border-bottom: 4px solid transparent;
+  box-shadow: 0 -2px 0 0 var(--line-strong), -2px 0 0 0 var(--line-strong), 2px 0 0 0 var(--line-strong);
   cursor: pointer;
 }
 
@@ -918,8 +1145,16 @@ body:not(.is-start) .stage-caption {
 }
 
 .tab[aria-selected="true"] {
+  position: relative;
+  margin-bottom: -2px;
   color: var(--ink);
-  border-bottom-color: var(--accent);
+  background: var(--paper);
+}
+
+.look,
+.own {
+  background: var(--paper);
+  border-bottom: 2px solid var(--line);
 }
 
 .look {
@@ -951,8 +1186,6 @@ body:not(.is-start) .stage-caption {
   padding: calc(3px + 3px * var(--room)) 2px calc(4px + 2px * var(--room));
   line-height: 1.2;
   text-align: center;
-  border: 2px solid transparent;
-  border-radius: 6px;
   cursor: pointer;
 }
 
@@ -984,22 +1217,23 @@ body:not(.is-start) .stage-caption {
   align-content: end;
   color: var(--accent);
   background: none;
+  border: 0;
 }
 
 .look-plus {
   position: relative;
-  width: 40px;
-  height: 40px;
-  margin-block: calc(6px * var(--room));
-  border: 2px dashed var(--line-strong);
-  border-radius: 6px;
+  --edge: var(--line-strong);
+  width: 36px;
+  height: 36px;
+  margin-block: calc(2px + 6px * var(--room));
+  background: var(--paper);
 }
 
 .look-plus::before,
 .look-plus::after {
   content: "";
   position: absolute;
-  inset: 17px 10px;
+  inset: 16px 9px;
   background: currentcolor;
 }
 
@@ -1007,20 +1241,20 @@ body:not(.is-start) .stage-caption {
   rotate: 90deg;
 }
 
-.look-name:hover {
+.look-fields:enabled .look-name:hover {
   background: var(--hover);
 }
 
 .look-name:has(:checked) {
+  --edge: var(--main-edge);
   font-weight: 600;
   background: var(--hover);
-  border-color: var(--accent);
 }
 
 .look-name:has(:focus-visible),
 .by-key .look-name:has(:focus) {
   outline: 3px solid var(--accent);
-  outline-offset: 2px;
+  outline-offset: 4px;
 }
 
 .look-sliders {
@@ -1034,13 +1268,6 @@ body:not(.is-start) .stage-caption {
   grid-template-columns: auto minmax(0, 1fr) 3ch;
   align-items: center;
   gap: 10px;
-}
-
-.look-slider input {
-  width: 100%;
-  height: 28px;
-  margin: 0;
-  accent-color: var(--accent);
 }
 
 .look-value {
@@ -1062,9 +1289,13 @@ body:not(.is-start) .stage-caption {
   gap: 4px 16px;
 }
 
-.look-pack .secondary-button {
-  min-height: 32px;
-  padding: 2px 12px;
+.look-own {
+  display: flex;
+  gap: 16px;
+}
+
+.look-own:not(:has(:not([hidden]))) {
+  display: none;
 }
 
 /* An own filter. Name and value stand above each slider, so it is long enough to be moved with care. */
@@ -1091,8 +1322,44 @@ body:not(.is-start) .stage-caption {
   height: 22px;
 }
 
-.filter-name,
+/* The tint colour stands between the name and the value of its slider. */
+.filter-tint {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 10px;
+}
+
+.filter-tint .look-slider {
+  display: contents;
+}
+
+.filter-tint .look-value {
+  grid-area: 1 / 3;
+  line-height: 1.2;
+}
+
 .filter-colour {
+  position: relative;
+  grid-area: 1 / 2;
+  align-self: start;
+  height: 0;
+}
+
+/* As high as the line of text, so that it does not cover the knob below. */
+.filter-colour input {
+  display: block;
+  margin-top: 2px;
+}
+
+@media (pointer: coarse) {
+  .filter-editor .look-slider,
+  .filter-tint {
+    grid-template-rows: 28px auto;
+  }
+}
+
+.filter-name {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1104,21 +1371,27 @@ body:not(.is-start) .stage-caption {
   flex: 1 1 8em;
   min-width: 0;
   max-width: 20em;
-  min-height: 34px;
+  --edge: var(--line-strong);
+  min-height: 30px;
   padding: 2px 8px;
   background: var(--paper);
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
 }
 
-.filter-colour input {
-  width: 52px;
-  height: 28px;
+.filter-colour input,
+.setting-colour input {
+  --edge: var(--line-strong);
+  width: 48px;
+  height: 24px;
   padding: 2px;
   background: var(--paper);
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
   cursor: pointer;
+}
+
+@media not (pointer: coarse) {
+  .filter-colour input {
+    height: 15px;
+    padding: 0;
+  }
 }
 
 .filter-note {
@@ -1135,7 +1408,7 @@ body:not(.is-start) .stage-caption {
   color: var(--off-ink);
 }
 
-.look-fields:disabled :is(input, label),
+.look-fields:disabled :is(input, label, button),
 .look-slider:has(:disabled) {
   color: var(--off-ink);
   cursor: default;
@@ -1181,9 +1454,9 @@ body:not(.is-start) .stage-caption {
 }
 
 .result.is-old .primary-button {
+  --edge: var(--accent);
   color: var(--accent);
   background: var(--paper);
-  border-color: var(--accent);
 }
 
 .result.is-old .primary-button:hover:not(:disabled) {
@@ -1249,15 +1522,15 @@ body:not(.is-start) .stage-caption {
 
 .alert-close {
   flex: none;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
+  margin: 2px;
   padding: 0;
   font-size: 1.375rem;
   line-height: 1;
   color: inherit;
   background: none;
-  border: 2px solid currentcolor;
-  border-radius: 6px;
+  --edge: currentcolor;
   cursor: pointer;
 }
 
@@ -1278,36 +1551,6 @@ body:not(.is-start) .stage-caption {
   gap: 8px 28px;
   padding: 10px 16px;
   border-top: 1px solid var(--line-strong);
-}
-
-.model-fieldset {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.model-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 32px;
-  cursor: pointer;
-}
-
-.model-option input {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-.model-fieldset:disabled .model-option {
-  color: var(--off-ink);
-  cursor: default;
 }
 
 .action-idle,
@@ -1350,8 +1593,6 @@ body:not(.is-start) .stage-caption {
   margin: 4px 0;
   appearance: none;
   border: 0;
-  border-radius: 5px;
-  overflow: hidden;
   background: var(--line);
 }
 
@@ -1360,11 +1601,11 @@ body:not(.is-start) .stage-caption {
 }
 
 .pack-progress::-webkit-progress-value {
-  background: var(--accent);
+  background: var(--main-edge);
 }
 
 .pack-progress::-moz-progress-bar {
-  background: var(--accent);
+  background: var(--main-edge);
 }
 
 .foreground-note {
@@ -1372,36 +1613,21 @@ body:not(.is-start) .stage-caption {
   color: var(--muted);
 }
 
-/* Help and Settings */
+/* Help */
 
 .help {
   width: min(680px, 100% - 32px);
   max-height: min(800px, 100dvh - 32px);
   padding: 20px 24px 28px;
   color: var(--ink);
+  --edge: var(--line-strong);
   background: var(--paper);
-  border: 0;
-  border-radius: 8px;
   overflow: auto;
   overflow-wrap: anywhere;
 }
 
 .help::backdrop {
   background: rgb(0 0 0 / 0.6);
-}
-
-/* Every change shows on the page at once, so what it changes stays in sight. */
-.settings {
-  width: min(400px, 100% - 24px);
-  max-height: min(800px, 100dvh - 80px);
-  margin: 64px auto auto 12px;
-  padding: 16px 20px 20px;
-  border: 1px solid var(--line-strong);
-  box-shadow: 0 6px 30px rgb(0 0 0 / 0.45);
-}
-
-.settings::backdrop {
-  background: none;
 }
 
 .whole-pack {
@@ -1421,59 +1647,225 @@ body:not(.is-start) .stage-caption {
   margin-top: 18px;
 }
 
+/* Settings hangs from its button. app.ts sets --top and --button, which is the middle of the button, from the right. */
+
+.settings {
+  --edge: var(--head-line);
+  --right: 14px;
+  --swatch-height: 24px;
+  position: fixed;
+  inset: calc(var(--top, 56px) + 16px) var(--right) auto auto;
+  width: min(21.25rem, 100vw - 28px);
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  background: var(--paper);
+  overflow: visible;
+  filter: drop-shadow(0 8px 14px rgb(0 0 0 / 0.4));
+}
+
+/* The step that leads up to the button. */
+.settings::before {
+  content: "";
+  position: absolute;
+  right: calc(var(--button, 90px) - var(--right) - 12px);
+  bottom: calc(100% + 2px);
+  width: 24px;
+  height: 12px;
+  background: var(--head-ink);
+  clip-path: polygon(0 100%, 0 9px, 4px 9px, 4px 6px, 8px 6px, 8px 3px, 10px 3px, 10px 0, 14px 0, 14px 3px, 16px 3px, 16px 6px, 20px 6px, 20px 9px, 24px 9px, 24px 100%);
+}
+
+.settings-body {
+  max-height: calc(100dvh - var(--top, 56px) - 32px);
+  padding: 12px 18px 16px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.settings-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 12px;
+}
+
+@media (max-width: 339px) {
+  .settings-head .text-button {
+    order: 1;
+  }
+}
+
+.settings-heading {
+  margin-right: auto;
+  font-size: 1.375rem;
+}
+
+.settings-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  margin-top: 12px;
+}
+
 .setting {
-  margin: 16px 0 0;
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 0;
   padding: 0;
   border: 0;
 }
 
-/* Where everything stands in one column, there is no right side. */
-@media (max-width: 899px) or (max-height: 480px) {
-  [data-setting="side"] {
-    display: none;
-  }
+.setting[data-setting="colour"] {
+  flex: 0 0 auto;
+}
+
+.setting[data-setting="page"] {
+  flex: 1 1 5rem;
+  min-width: min-content;
 }
 
 .setting legend {
-  padding: 0;
+  padding: 0 0 4px;
   font-family: var(--signs);
-  font-size: 1.125rem;
+  font-size: 1.0625rem;
   font-weight: 700;
 }
 
-.setting-choices {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 20px;
+.settings .segments label {
+  padding-inline: 6px;
 }
 
-.setting label {
+.setting[data-setting="page"] .segments {
+  flex-flow: column nowrap;
+}
+
+.setting[data-setting="page"] label {
+  min-height: calc(2 * var(--swatch-height) + 6px);
+}
+
+/* Four by four, as in the setup of the console. */
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(4, 34px);
+  gap: 5px;
+  padding: 2px;
+}
+
+.swatches label {
+  --edge: color-mix(in srgb, var(--swatch), #000000 35%);
+  position: relative;
+  height: var(--swatch-height);
+  background: var(--swatch);
+  cursor: pointer;
+}
+
+.swatches input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.swatches span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.swatches label:has(:checked) {
+  --edge: var(--ink);
+}
+
+.swatches label:has(:checked)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 8px;
+  height: 8px;
+  margin: auto;
+  background: var(--swatch-ink);
+}
+
+.swatches label:hover {
+  --edge: var(--ink);
+}
+
+.swatches label:has(:focus-visible),
+.by-key .swatches label:has(:focus) {
+  z-index: 1;
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.setting-colour {
   display: flex;
   align-items: center;
-  gap: 8px;
-  min-height: 34px;
+  gap: 12px;
+  margin-top: 8px;
   cursor: pointer;
 }
 
-.setting [type="radio"] {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--accent);
+/* Little pictures of the page. */
+.setting[data-setting="layout"] label {
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 5px;
+  padding-block: 8px 5px;
 }
 
-.setting [type="color"] {
-  width: 52px;
-  height: 32px;
-  padding: 2px;
-  background: var(--paper);
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  cursor: pointer;
+.setting[data-setting="layout"] label::before {
+  content: "";
+  width: 46px;
+  height: 26px;
+  opacity: 0.9;
+  background:
+    linear-gradient(currentcolor 0 0) 0 0 / 8px 100%,
+    linear-gradient(currentcolor 0 0) 11px 0 / calc(100% - 14px - var(--part)) 100%,
+    linear-gradient(currentcolor 0 0) 100% 0 / var(--part) var(--upper),
+    linear-gradient(currentcolor 0 0) 100% 100% / var(--part) calc(97% - 3px - var(--upper));
+  background-repeat: no-repeat;
 }
 
-.settings .text-button {
-  margin-top: 14px;
+.setting [data-value="textures"] {
+  --part: 8px;
+  --upper: 40%;
+}
+
+.setting [data-value="both"] {
+  --part: 15px;
+  --upper: 54%;
+}
+
+.setting [data-value="comparison"] {
+  --part: 23px;
+  --upper: 70%;
+}
+
+.settings-hint {
+  margin-top: 6px;
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+
+@media (pointer: coarse) {
+  .settings {
+    --swatch-height: 34px;
+  }
+}
+
+/* Where everything stands in one column, there is nothing to share. */
+@media (max-width: 899px) or (max-height: 480px) {
+  .setting[data-setting="layout"],
+  .drag-hint {
+    display: none;
+  }
 }
 
 .help-head {
@@ -1520,7 +1912,7 @@ body:not(.is-start) .stage-caption {
   font-weight: 700;
   color: var(--marker-ink);
   background: var(--marker);
-  border-radius: 6px;
+  --edge: var(--marker-ink);
 }
 
 /* Small windows */
@@ -1603,7 +1995,7 @@ body:not(.is-start) .stage-caption {
 
   body:not(.is-start) .workspace {
     display: grid;
-    grid-template: minmax(0, 1fr) / clamp(230px, 20vw, 300px) minmax(0, 1fr) var(--side);
+    grid-template: minmax(0, 1fr) / var(--rail) minmax(0, 1fr) var(--hinge) var(--side);
   }
 
   body:not(.is-start) .intro {
@@ -1616,8 +2008,7 @@ body:not(.is-start) .stage-caption {
   }
 
   .rail,
-  .middle,
-  .inspector {
+  .middle {
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
@@ -1646,9 +2037,12 @@ body:not(.is-start) .stage-caption {
     position: absolute;
   }
 
-  /* The controls take what they need. The comparison gets the rest, but never more than a square texture can use. */
+  /* The controls take what they need and the comparison gets the rest, but never more than a square texture can use.
+     Where there is not enough room for both, the controls scroll. */
   body:not(.is-start) .inspector {
     container-type: size;
+    min-height: 0;
+    overflow: hidden;
   }
 
   body:not(.is-start) .stage {
@@ -1656,37 +2050,85 @@ body:not(.is-start) .stage-caption {
   }
 
   body:not(.is-start) .stage-viewport {
-    flex: 1 0 clamp(200px, 26dvh, 300px);
+    flex: 1 1 0;
     height: auto;
+    min-height: max(120px, 34cqh);
     max-height: 100cqw;
   }
 
-  /* The controls scroll and the texture stays in sight, where there is room for both. */
-  @container inspector (min-height: 31rem) {
-    body:not(.is-start) .stage-viewport {
-      position: sticky;
-      top: 0;
-      z-index: 1;
-    }
+  :root[data-layout="comparison"] body:not(.is-start) .stage-viewport {
+    min-height: 58cqh;
+    max-height: none;
   }
 
-  :root[data-preview="small"] body:not(.is-start) .stage-viewport {
-    flex-basis: clamp(140px, 18dvh, 210px);
-    max-height: max(140px, 62cqw);
+  :root[data-layout="textures"] body:not(.is-start) .stage-viewport {
+    max-height: 80cqw;
   }
 
-  :root[data-preview="large"] body:not(.is-start) .stage-viewport {
-    flex-basis: clamp(200px, 60cqh, 160cqw);
-    max-height: 160cqw;
+  :root[data-split="own"] body:not(.is-start) .stage-viewport {
+    flex: 0 1 var(--split);
+    min-height: 60px;
+    max-height: none;
   }
 
-  :root[data-preview="large"] .tools {
-    --room: 0;
-  }
-
-  .stage-bar,
-  .tools {
+  .stage-bar {
     flex: none;
+  }
+
+  .tools {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  body:not(.is-start) .edge {
+    --bar: var(--line-strong);
+    display: block;
+    position: relative;
+    background: var(--shell);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .edge-side {
+    cursor: col-resize;
+    border-inline: 2px solid var(--line);
+  }
+
+  .edge-split {
+    flex: none;
+    height: var(--hinge);
+    cursor: row-resize;
+    border-block: 2px solid var(--line);
+  }
+
+  /* The grip */
+  .edge::before {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    width: 4px;
+    height: 44px;
+    translate: -50% -50%;
+    background: repeating-linear-gradient(var(--bar) 0 12px, transparent 12px 16px);
+  }
+
+  .edge-split::before {
+    width: 44px;
+    height: 4px;
+    background: repeating-linear-gradient(90deg, var(--bar) 0 12px, transparent 12px 16px);
+  }
+
+  .edge:is(:hover, .is-dragging, :focus-visible) {
+    --bar: var(--main-ink);
+    background: var(--main);
+  }
+
+  .edge:focus-visible {
+    z-index: 3;
+    outline-offset: 0;
   }
 }
 
@@ -1725,13 +2167,6 @@ body:not(.is-start) .stage-caption {
     left: 536px;
   }
 
-  .is-start .stage-bar {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    align-items: center;
-    gap: 24px;
-  }
-
   .is-start .intro {
     position: absolute;
     z-index: 1;
@@ -1740,20 +2175,21 @@ body:not(.is-start) .stage-caption {
     width: 480px;
     max-height: calc(100% - 84px);
     padding: 28px 30px;
-    color: #ffffff;
-    background: var(--sign);
-    border: 3px solid #ffffff;
-    border-radius: 14px;
-    outline: 5px solid var(--sign);
+    color: var(--head-ink);
+    background: var(--head);
+    box-shadow:
+      0 -3px 0 0 currentcolor, 0 3px 0 0 currentcolor, -3px 0 0 0 currentcolor, 3px 0 0 0 currentcolor,
+      0 0 0 3px var(--head), 0 -8px 0 0 var(--head), 0 8px 0 0 var(--head), -8px 0 0 0 var(--head), 8px 0 0 0 var(--head);
     overflow-y: auto;
   }
 
   .is-start .intro :is(.legal, a) {
-    color: #ffffff;
+    color: var(--head-ink);
   }
 
   .is-start .file-button,
   .is-start .file-button:hover:not(:disabled) {
+    --edge: var(--call);
     color: var(--call-ink);
     background: var(--call);
   }
@@ -1763,11 +2199,11 @@ body:not(.is-start) .stage-caption {
   }
 
   .is-start .intro:has(#rom-input:focus-visible) .file-button {
-    outline-color: var(--marker);
+    outline-color: var(--head-ink);
   }
 
   .is-start .intro a:focus-visible {
-    outline-color: #ffffff;
+    outline-color: var(--head-ink);
   }
 }
 
@@ -1881,14 +2317,69 @@ body:not(.is-start) .stage-caption {
     background: Highlight;
   }
 
-  .tab,
-  .look-name {
-    border-color: Canvas;
+  :is(.primary-button, .secondary-button, .sign-button, .segments, .look-plus, .alert-close, .help, .settings, .tab, .filter-editor input:is([type="text"], [type="color"]), .setting-colour input) {
+    border: 1px solid ButtonText;
   }
 
   .tab[aria-selected="true"],
-  .look-name:has(:checked) {
-    border-color: Highlight;
+  .look-name:has(:checked),
+  .segments label:has(:checked) {
+    forced-color-adjust: none;
+    color: HighlightText;
+    background: Highlight;
+  }
+
+  .row-box,
+  .look-slider input,
+  .look-slider input::-webkit-slider-thumb {
+    appearance: auto;
+  }
+
+  .row-box::before {
+    display: none;
+  }
+
+  .swatches label {
+    forced-color-adjust: none;
+    border: 1px solid ButtonText;
+  }
+
+  .swatches label:has(:checked) {
+    outline: 3px solid Highlight;
+    outline-offset: 2px;
+  }
+
+  .swatches label:has(:focus-visible),
+  .by-key .swatches label:has(:focus) {
+    outline: 6px double Highlight;
+  }
+
+  .segments label {
+    outline: 1px solid ButtonText;
+  }
+
+  .segments label:has(:focus-visible),
+  .by-key .segments label:has(:focus) {
+    outline: 6px double Highlight;
+  }
+
+  .size-field .segments label:has(:focus-visible),
+  .by-key .size-field .segments label:has(:focus) {
+    outline-color: Highlight;
+  }
+
+  .segments label::before {
+    forced-color-adjust: none;
+    color: ButtonText;
+  }
+
+  .segments label:has(:checked)::before {
+    color: HighlightText;
+  }
+
+  .edge::before {
+    forced-color-adjust: none;
+    background: ButtonText;
   }
 
   .row.is-viewed {

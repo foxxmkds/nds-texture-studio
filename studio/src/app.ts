@@ -9,8 +9,10 @@ import type { OwnFile, OwnTexture } from './own.ts'
 import { encodeTexture, makeKey, maxOwn, MiB, residentBudget, type Pack } from './pack.ts'
 import { Rail } from './rail.ts'
 import { SettingsWindow } from './settings-window.ts'
+import { drags } from './settings.ts'
+import { Edge } from './edge.ts'
 import { Sheet } from './sheet.ts'
-import { Stage } from './stage.ts'
+import { Stage, drawPixels } from './stage.ts'
 import type { RomTexture } from './textures.ts'
 import type { Dress, Game } from './worker.ts'
 
@@ -70,7 +72,7 @@ const ownManyInput = byId<HTMLInputElement>('own-many-input')
 const addManyBtn = byId<HTMLButtonElement>('add-many')
 const removeAllOwnBtn = byId<HTMLButtonElement>('remove-all-own')
 const helpEl = byId<HTMLDialogElement>('help')
-const settingsEl = byId<HTMLDialogElement>('settings')
+const settingsEl = byId<HTMLElement>('settings')
 const wholePackEl = byId<HTMLDialogElement>('whole-pack')
 const removeFilterEl = byId<HTMLDialogElement>('remove-filter')
 const lookFieldsEl = lookEl.querySelector<HTMLElement>('.look-fields')!
@@ -608,8 +610,12 @@ function clearFileAlert() {
   if (alertAbout === 'file') showAlert('')
 }
 
-/** While Help or Settings is open, nothing outside it can be read or heard. */
-const openDialog = () => [helpEl, settingsEl, wholePackEl, removeFilterEl].find(dialog => dialog.open)
+/** While one of these is open, nothing outside it can be read or heard. */
+const dialogs = [wholePackEl, removeFilterEl, helpEl]
+const openDialog = () => dialogs.find(dialog => dialog.open)
+const packReady = 'Your texture pack is ready. Close this window to save it.'
+/** The finished pack gets the focus when Settings closes. */
+let resultWaits = false
 const dialogStatus = (dialog: HTMLDialogElement) => dialog.querySelector<HTMLElement>('.help-status')!
 function tellDialog(message: string) {
   const dialog = openDialog()
@@ -1062,9 +1068,13 @@ async function readOwnDrops(forGame: Game) {
 
 /** Saves one PNG under the name the emulator uses, so it also finds its texture when it comes back. */
 function savePng(key: string, png: Uint8Array<ArrayBuffer>) {
+  saveFile(key, new Blob([png], { type: 'image/png' }))
+}
+
+function saveFile(name: string, blob: Blob) {
   const link = document.createElement('a')
-  link.href = URL.createObjectURL(new Blob([png], { type: 'image/png' }))
-  link.download = key
+  link.href = URL.createObjectURL(blob)
+  link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30_000)
 }
@@ -1181,8 +1191,13 @@ function showResult(
 
   resultEl.hidden = false
   middleEl.scrollTop = 0
+  // In a narrow window, scrolling would take Settings away.
+  if (settingsEl.matches(':popover-open')) {
+    resultWaits = true
+    return
+  }
   resultEl.scrollIntoView({ block: 'nearest' })
-  if (openDialog()) tellDialog(`Your texture pack is ready. Close ${helpEl.open ? 'Help' : 'Settings'} to save it.`)
+  if (openDialog()) tellDialog(packReady)
   else resultHeadingEl.focus()
 }
 
@@ -1448,9 +1463,10 @@ byId<HTMLButtonElement>('confirm-remove-filter').addEventListener('click', () =>
   removeFilter()
 })
 
-for (const dialog of [helpEl, settingsEl]) {
-  byId<HTMLButtonElement>(`open-${dialog.id}`).addEventListener('click', () => dialog.showModal())
-  byId<HTMLButtonElement>(`close-${dialog.id}`).addEventListener('click', () => dialog.close())
+{
+  const dialog = helpEl
+  byId<HTMLButtonElement>('open-help').addEventListener('click', () => dialog.showModal())
+  byId<HTMLButtonElement>('close-help').addEventListener('click', () => dialog.close())
   // A click on the area around it closes it. Selecting text that ends there does not.
   const beside = (e: MouseEvent) => {
     const { left, right, top, bottom } = dialog.getBoundingClientRect()
@@ -1459,19 +1475,69 @@ for (const dialog of [helpEl, settingsEl]) {
   let pressedBeside = false
   dialog.addEventListener('pointerdown', e => { pressedBeside = beside(e) })
   dialog.addEventListener('click', e => { if (e.target === dialog && e.detail > 0 && pressedBeside && beside(e)) dialog.close() })
-  dialog.addEventListener('close', () => {
-    const status = dialogStatus(dialog)
-    if (status.textContent && !resultEl.hidden && unsaved) resultHeadingEl.focus()
-    status.textContent = ''
-  })
 }
+for (const dialog of dialogs) dialog.addEventListener('close', () => {
+  const status = dialogStatus(dialog)
+  const message = status.textContent!
+  status.textContent = ''
+  if (openDialog()) tellDialog(message)
+  else if (message && !resultEl.hidden && unsaved) resultHeadingEl.focus()
+})
+
+// Safari does not count what the arrow keys reach in a radio group as :focus-visible.
+document.addEventListener('keydown', () => document.documentElement.classList.add('by-key'), true)
+document.addEventListener('pointerdown', () => document.documentElement.classList.remove('by-key'), true)
 
 const sizes: Record<string, number> = { small: 0.5, medium: 1, large: 1.5 }
-new SettingsWindow(byId<HTMLElement>('settings-fields'), byId<HTMLButtonElement>('reset-settings'), () => {
+const settingsWindow = new SettingsWindow(id => byId(id === 'size' ? 'size-field' : 'settings-fields'), byId<HTMLButtonElement>('reset-settings'), () => {
   const page = document.documentElement
   stage.recolour()
   sheet.setSize(sizes[page.dataset.size!])
   document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = getComputedStyle(page).getPropertyValue('--head').trim()
+})
+
+// Settings hangs from its button.
+const openSettingsBtn = byId<HTMLButtonElement>('open-settings')
+const placeSettings = () => {
+  const { left, width, bottom } = openSettingsBtn.getBoundingClientRect()
+  settingsEl.style.setProperty('--top', `${bottom}px`)
+  settingsEl.style.setProperty('--button', `${document.documentElement.clientWidth - left - width / 2}px`)
+}
+settingsEl.addEventListener('toggle', () => {
+  if (settingsEl.matches(':popover-open')) return
+  // Whoever went on to something else is not called back.
+  if (resultWaits && !resultEl.hidden && [document.body, openSettingsBtn].includes(document.activeElement as HTMLElement)) resultHeadingEl.focus()
+  resultWaits = false
+})
+settingsEl.addEventListener('beforetoggle', () => {
+  placeSettings()
+})
+window.addEventListener('resize', placeSettings)
+// On a phone the button scrolls away with the page.
+window.addEventListener('scroll', () => {
+  if (!settingsEl.matches(':popover-open')) return
+  if (openSettingsBtn.getBoundingClientRect().bottom > 0) placeSettings()
+  else settingsEl.hidePopover()
+}, { passive: true })
+document.addEventListener('focusin', ({ target }) => {
+  if (settingsEl.matches(':popover-open') && target instanceof Node && !settingsEl.contains(target) && target !== openSettingsBtn) settingsEl.hidePopover()
+})
+
+// The edges of the comparison.
+const inspectorEl = byId<HTMLElement>('inspector')
+const viewportEl = inspectorEl.querySelector<HTMLElement>('.stage-viewport')!
+new Edge(byId('side-edge'), {
+  range: drags.side,
+  now: () => (inspectorEl.offsetWidth / innerWidth) * 100,
+  at: x => ((innerWidth - x - byId('side-edge').offsetWidth) / innerWidth) * 100,
+  set: (percent, done) => settingsWindow.drag('side', percent, done),
+})
+new Edge(byId('split-edge'), {
+  range: drags.split,
+  now: () => (viewportEl.offsetHeight / inspectorEl.clientHeight) * 100,
+  // The name of the texture stands between the comparison and its edge.
+  at: (_, y) => ((y - viewportEl.getBoundingClientRect().top - (byId('split-edge').offsetTop - viewportEl.offsetTop - viewportEl.offsetHeight)) / inspectorEl.clientHeight) * 100,
+  set: (percent, done) => settingsWindow.drag('split', percent, done),
 })
 
 modelFieldset.addEventListener('change', e => {
@@ -1655,17 +1721,9 @@ const measureBar = () => {
 }
 new ResizeObserver(measureBar).observe(dockEl)
 window.addEventListener('resize', measureBar)
-// Nor behind the comparison, where that stays in place while the controls scroll.
-const inspectorEl = document.querySelector<HTMLElement>('.inspector')!
-const viewportEl = inspectorEl.querySelector<HTMLElement>('.stage-viewport')!
-const measureStage = new ResizeObserver(() => {
-  inspectorEl.style.scrollPaddingTop = getComputedStyle(viewportEl).position === 'sticky' ? `${viewportEl.offsetHeight + 8}px` : ''
-})
-measureStage.observe(inspectorEl)
-measureStage.observe(viewportEl)
 // WebKit ignores the margin in style.css when the Tab key moves the focus.
 document.addEventListener('focusin', ({ target }) => requestAnimationFrame(() => {
-  if (!(target instanceof HTMLElement) || !target.matches(':focus-visible') || dockEl.contains(target) || !barCovers()) return
+  if (!(target instanceof HTMLElement) || !target.matches(':focus-visible') || dockEl.contains(target) || settingsEl.contains(target) || !barCovers()) return
   const hidden = (target.closest('label') ?? target).getBoundingClientRect().bottom + 8 - dockEl.getBoundingClientRect().top
   if (hidden > 0) window.scrollBy(0, hidden)
 }))

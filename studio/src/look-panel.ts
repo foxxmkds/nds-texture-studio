@@ -52,9 +52,6 @@ export class LookPanel {
     this.note = one('.look-note')
     this.add = one('#new-filter')
     this.edit = one('#edit-filter')
-    // Safari doesn't count arrow keys in a radio group as keyboard focus.
-    root.addEventListener('keydown', () => root.classList.add('by-key'))
-    root.addEventListener('pointerdown', () => root.classList.remove('by-key'))
     this.pick = radio => radio.addEventListener('change', () => { if (radio.checked) change({ ...start(radio.value) }) })
     this.names.forEach(this.pick)
     this.add.addEventListener('click', newFilter)

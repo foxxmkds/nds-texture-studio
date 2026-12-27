@@ -20,10 +20,12 @@ export const plainFilter: Omit<Filter, 'id' | 'name'> = {
   base: 'none', baseStrength: 100, brightness: 0, contrast: 0, colour: 0, warmth: 0, hue: 0, tint: 0, tintColour: '#ff8a3c', strength: 100, detail: 0,
 }
 
-const cleanName = (name: unknown) => (typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, nameLength).trim() : '')
+/** A name in one line that is not too long. Half an emoji, as at a cut end, goes. */
+export const cleanName = (name: unknown, length = nameLength) =>
+  typeof name === 'string' ? name.replace(/\s+/g, ' ').trim().slice(0, length).replace(/\p{Surrogate}/gu, '').trim() : ''
 
 /** A filter as it was stored, or null if it is something else. Values that make no sense are as they start. */
-function readFilter(stored: unknown): Filter | null {
+export function readFilter(stored: unknown): Filter | null {
   if (!stored || typeof stored !== 'object') return null
   const from = stored as Record<string, unknown>
   const name = cleanName(from.name)

@@ -39,9 +39,6 @@ export class Sheet {
   constructor(root: HTMLElement, options: Options) {
     this.root = root
     this.options = options
-    // WebKit does not count a radio reached with the arrow keys as :focus-visible.
-    root.addEventListener('keydown', () => root.classList.add('by-key'))
-    root.addEventListener('pointerdown', () => root.classList.remove('by-key'))
     new ResizeObserver(() => { if (this.root.clientWidth !== this.placedFor) this.place() }).observe(root)
   }
 

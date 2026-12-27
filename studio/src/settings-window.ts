@@ -1,12 +1,13 @@
-import { backdrop, pageFor, readValues, settings, storageKey, type Values } from './settings.ts'
+import { colours, dragged, drags, pageFor, readValues, settings, storageKey, type Values } from './settings.ts'
 
-/** Builds the fields of the Settings window. Every change counts at once and is stored in this browser. */
+/** Builds the fields for the settings, each one in the place `rootOf` gives it. Every change counts at once and is stored in this browser. */
 export class SettingsWindow {
   values: Values
   private readonly fields = new Map<string, HTMLInputElement[]>()
+  private readonly styled = new Set<string>()
   private readonly changed: () => void
 
-  constructor(root: HTMLElement, reset: HTMLButtonElement, changed: () => void) {
+  constructor(rootOf: (id: string) => HTMLElement, reset: HTMLButtonElement, changed: () => void) {
     this.changed = changed
     let stored: string | null = null
     try {
@@ -20,32 +21,61 @@ export class SettingsWindow {
       const legend = document.createElement('legend')
       legend.textContent = name
       const row = document.createElement('div')
-      row.className = 'setting-choices'
+      row.className = id === 'colour' ? 'swatches' : 'segments'
       const inputs = choices.map(([value, label]) => {
         const input = this.input('radio', value)
         input.name = `setting-${id}`
-        input.addEventListener('change', () => { if (input.checked) this.set(id, value) })
-        row.append(this.label(input, label))
+        const choose = () => { if (input.checked) this.choose(id, value) }
+        input.addEventListener('change', choose)
+        // A layout that is picked already takes back what was dragged.
+        if (id === 'layout') input.addEventListener('click', choose)
+        const place = this.label(input, label)
+        place.dataset.value = value
+        if (id === 'size') place.title = `${label} textures`
+        if (id === 'colour') {
+          place.title = label
+          place.style.setProperty('--swatch', colours[value].hex)
+          place.style.setProperty('--swatch-ink', pageFor({ ...readValues(null), colour: value }).style['--main-ink'])
+        }
+        row.append(place)
         return input
       })
       field.append(legend, row)
       this.fields.set(id, inputs)
       if (colour) {
         const input = this.input('color', this.values[`${id}Colour`])
-        input.addEventListener('input', () => this.set(`${id}Colour`, input.value))
+        input.addEventListener('input', () => this.set({ [`${id}Colour`]: input.value }))
         const label = this.label(input, colour.label)
-        label.classList.add('setting-colour')
+        label.className = 'setting-colour'
         field.append(label)
         this.fields.set(`${id}Colour`, [input])
       }
-      root.append(field)
+      rootOf(id).append(field)
     }
-    reset.addEventListener('click', () => {
-      this.values = readValues(null)
-      this.apply()
-      this.store()
-    })
+    reset.addEventListener('click', () => this.set(readValues(null)))
     this.apply()
+    // An earlier version stored something else, and early.js would show that at every visit.
+    if (stored && stored !== this.text()) this.store()
+    window.addEventListener('storage', e => {
+      if (e.key !== storageKey && e.key !== null) return
+      this.values = readValues(e.newValue)
+      this.apply()
+    })
+  }
+
+  private text() {
+    return JSON.stringify({ values: this.values, page: pageFor(this.values) })
+  }
+
+  /** While something is dragged, only the page changes. `done` stores it. No percentage takes it back. */
+  drag(id: string, percent: number | null, done: boolean) {
+    this.values = { ...this.values, [id]: percent === null ? '' : dragged(id, percent) }
+    this.apply()
+    if (done) this.store()
+  }
+
+  private choose(id: string, value: string) {
+    this.set({ [id]: value, ...(id === 'layout' && Object.fromEntries(Object.keys(drags).map(id => [id, '']))) })
   }
 
   private input(type: string, value: string) {
@@ -64,8 +94,8 @@ export class SettingsWindow {
     return label
   }
 
-  private set(id: string, value: string) {
-    this.values = { ...this.values, [id]: value }
+  private set(change: Values) {
+    this.values = { ...this.values, ...change }
     this.apply()
     this.store()
   }
@@ -74,12 +104,16 @@ export class SettingsWindow {
     const { documentElement: page } = document
     const { data, style } = pageFor(this.values)
     Object.assign(page.dataset, data)
-    for (const name of Object.keys(backdrop('#000000'))) {
-      if (name in style) page.style.setProperty(name, style[name])
-      else page.style.removeProperty(name)
+    // early.js may have set some of them before.
+    for (const name of [...this.styled, ...page.style]) if (name.startsWith('--') && name !== '--bar' && !(name in style)) page.style.removeProperty(name)
+    this.styled.clear()
+    for (const name in style) {
+      page.style.setProperty(name, style[name])
+      this.styled.add(name)
     }
+    const moved = Object.keys(drags).some(id => this.values[id])
     for (const { id, colour } of settings) {
-      for (const input of this.fields.get(id)!) input.checked = input.value === this.values[id]
+      for (const input of this.fields.get(id)!) input.checked = input.value === this.values[id] && !(id === 'layout' && moved)
       if (!colour) continue
       const [input] = this.fields.get(`${id}Colour`)!
       if (input.value !== this.values[`${id}Colour`]) input.value = this.values[`${id}Colour`]
@@ -90,7 +124,7 @@ export class SettingsWindow {
 
   private store() {
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ values: this.values, page: pageFor(this.values) }))
+      localStorage.setItem(storageKey, this.text())
     } catch { /* See above. */ }
   }
 }

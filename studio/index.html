@@ -23,7 +23,7 @@
       <button id="retry" class="sign-button" type="button" hidden>Try again</button>
     </div>
     <div class="header-buttons">
-      <button id="open-settings" class="sign-button" type="button">Settings</button>
+      <button id="open-settings" class="sign-button" type="button" popovertarget="settings">Settings</button>
       <button id="open-help" class="sign-button" type="button">Help</button>
     </div>
   </header>
@@ -42,6 +42,7 @@
     </section>
 
     <section id="courses-panel" class="rail" aria-labelledby="rail-title" hidden>
+      <div class="rail-paper">
       <div class="game-header">
         <h1 id="game-title" class="game-title" tabindex="-1"></h1>
         <button id="choose-another" class="text-button" type="button">Change file</button>
@@ -59,6 +60,7 @@
         <button id="view-own" class="row-name" type="button">Your images <span id="own-count" class="row-count"></span></button>
       </div>
       <div id="course-list" class="course-list"></div>
+      </div>
     </section>
 
     <div id="middle" class="middle" hidden>
@@ -90,16 +92,20 @@
           <h2 id="sheet-title" class="sheet-title" tabindex="-1"></h2>
           <p id="sheet-count" class="sheet-count"></p>
           <button id="remove-all-own" class="text-button" type="button" hidden>Remove all</button>
+          <div id="size-field" class="size-field"></div>
         </div>
         <div id="tiles" class="tiles" role="radiogroup" aria-label="Textures"></div>
       </section>
     </div>
 
-    <section class="inspector" aria-label="Texture comparison">
+    <div id="side-edge" class="edge edge-side" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Width of the comparison" aria-controls="inspector" title="Drag to resize. Double-click for the usual size."></div>
+
+    <section id="inspector" class="inspector" aria-label="Texture comparison">
       <div id="stage" class="stage">
         <div class="stage-viewport">
           <canvas class="stage-canvas" aria-hidden="true"></canvas>
           <div class="kerb" aria-hidden="true"></div>
+          <input id="stage-slider" class="stage-slider" type="range" min="0" max="100" step="1" value="50" autocomplete="off" aria-label="Compare original and upscaled">
         </div>
         <div class="stage-bar">
           <span class="stage-tag stage-tag-left" aria-hidden="true">Original</span>
@@ -110,12 +116,10 @@
             <span class="caption-crop" hidden>Middle part shown</span>
           </p>
           <span class="stage-tag stage-tag-right" aria-hidden="true">4×</span>
-          <div class="stage-slider-wrap">
-            <label class="sr-only" for="stage-slider">Compare original and upscaled</label>
-            <input id="stage-slider" autocomplete="off" class="stage-slider" type="range" min="0" max="100" step="1" value="50">
-          </div>
         </div>
       </div>
+
+      <div id="split-edge" class="edge edge-split" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="Height of the comparison" aria-controls="stage" title="Drag to resize. Double-click for the usual size."></div>
 
       <div id="tools" class="tools" hidden>
         <div class="tabs" role="tablist" aria-label="Look and own image">
@@ -138,9 +142,11 @@
             </div>
             <div class="look-pack">
               <button id="use-for-pack" class="secondary-button" type="button" disabled>Use for whole pack</button>
-              <button id="undo-pack" class="text-button" type="button" hidden>Undo whole pack</button>
-              <button id="edit-filter" class="text-button" type="button" hidden>Edit filter</button>
               <span id="stage-caption-look" class="caption-look" hidden>Has its own look</span>
+              <button id="undo-pack" class="text-button" type="button" hidden>Undo whole pack</button>
+              <span class="look-own">
+                <button id="edit-filter" class="text-button" type="button" hidden>Edit filter</button>
+              </span>
             </div>
           </fieldset>
           <form id="filter-editor" class="filter-editor" aria-label="Your filter" hidden>
@@ -151,8 +157,10 @@
               <label class="look-slider"><span>Colour</span><input id="filter-colour" type="range" min="-100" max="100" step="5" value="0" autocomplete="off"><span class="look-value" aria-hidden="true">0</span></label>
               <label class="look-slider"><span>Warmth</span><input id="filter-warmth" type="range" min="-100" max="100" step="5" value="0" autocomplete="off"><span class="look-value" aria-hidden="true">0</span></label>
               <label class="look-slider"><span>Hue</span><input id="filter-hue" type="range" min="-100" max="100" step="5" value="0" autocomplete="off"><span class="look-value" aria-hidden="true">0</span></label>
-              <label class="look-slider"><span>Tint</span><input id="filter-tint" type="range" min="0" max="100" step="5" value="0" autocomplete="off"><span class="look-value" aria-hidden="true">0</span></label>
-              <label class="filter-colour"><span>Tint colour</span><input id="filter-tint-colour" type="color" value="#ff8a3c" autocomplete="off"></label>
+              <div class="filter-tint">
+                <label class="look-slider"><span>Tint</span><input id="filter-tint" type="range" min="0" max="100" step="5" value="0" autocomplete="off"><span class="look-value" aria-hidden="true">0</span></label>
+                <label class="filter-colour"><span class="sr-only">Tint colour</span><input id="filter-tint-colour" type="color" value="#ff8a3c" autocomplete="off"></label>
+              </div>
               <label class="look-slider"><span>Strength</span><input id="filter-strength" type="range" min="0" max="100" step="1" value="0" autocomplete="off"><span class="look-value" aria-hidden="true">0</span></label>
               <label class="look-slider"><span>Detail</span><input id="filter-detail" type="range" min="0" max="100" step="1" value="0" autocomplete="off"><span class="look-value" aria-hidden="true">0</span></label>
             </div>
@@ -189,13 +197,13 @@
       <button id="close-alert" class="alert-close" type="button" aria-label="Close message">×</button>
     </div>
     <div id="action-bar" class="action-bar" hidden>
-      <fieldset id="model-fieldset" class="model-fieldset">
+      <fieldset id="model-fieldset" class="segments model-fieldset">
         <legend class="sr-only">Model</legend>
-        <label class="model-option">
+        <label>
           <input type="radio" name="model" value="quality" autocomplete="off" checked>
           <span>Best quality</span>
         </label>
-        <label class="model-option">
+        <label>
           <input type="radio" name="model" value="fast" autocomplete="off">
           <span>Fast, about 3 times quicker</span>
         </label>
@@ -237,7 +245,7 @@
     <h3>How do I use my own images?</h3>
     <p>Pick a texture, open Your own image and choose a PNG for it, or drop the PNG on it. To paint over a texture, save its 4× PNG, edit it and drop it anywhere on this page. The file name says where it belongs. The image must be 2, 4, 8, 16 or 32 times as large as the original. To add many PNGs or a pack at once, press Add PNGs or a pack in the same place, or drop a folder. Your images always go into the pack, also when their course is not ticked. To take them out, open Your images at the top of the list. <a href="https://github.com/foxxmkds/nds-texture-studio/blob/main/docs/custom-textures.md" target="_blank" rel="noopener">Guide to custom textures</a></p>
     <h3>Can I change how this page looks?</h3>
-    <p>Yes, in Settings at the top. You can pick other colours for the page, what lies behind the textures, how large they are, and how much room the comparison gets. That helps when a white or black texture is hard to see. It never changes your pack. Your browser remembers the settings on this device, and Reset settings brings back the usual ones.</p>
+    <p>Yes. Settings at the top has 16 colours, a light and a dark page, and what lies behind the textures, which helps when a white or black texture is hard to see. Drag the edges of the comparison to make it larger or smaller; a double click brings back its usual size. The three squares above the textures change how large those are. None of this changes your pack, and your browser remembers it on this device.</p>
     <h3>Why do menus and the HUD not change?</h3>
     <p>Texture packs only replace 3D textures, such as roads, walls, karts, items and effects. Menus, fonts and the HUD are 2D graphics and stay as they are. In a game like New Super Mario Bros., that also goes for the backgrounds and most of the ground and blocks.</p>
     <h3>How much memory does a pack use?</h3>
@@ -247,15 +255,17 @@
     <p class="legal">Not affiliated with Nintendo. Upscaling models by <a href="./models/LICENSE.txt" target="_blank" rel="noopener">Real-ESRGAN</a>. <a href="./licenses.txt" target="_blank" rel="noopener">All licences</a>. <a href="https://github.com/foxxmkds/nds-texture-studio" target="_blank" rel="noopener">Code and guides on GitHub</a>.</p>
   </dialog>
 
-  <dialog id="settings" class="help settings" aria-labelledby="settings-heading">
-    <div class="help-head">
-      <h2 id="settings-heading" class="help-heading">Settings</h2>
-      <button id="close-settings" class="secondary-button" type="button">Close</button>
+  <div id="settings" class="settings" role="dialog" aria-labelledby="settings-heading" popover>
+    <div class="settings-body">
+      <div class="settings-head">
+        <h2 id="settings-heading" class="settings-heading">Settings</h2>
+        <button id="reset-settings" class="text-button" type="button">Reset settings</button>
+        <button class="secondary-button" type="button" popovertarget="settings" popovertargetaction="hide">Close</button>
+      </div>
+      <div id="settings-fields" class="settings-fields"></div>
+      <p class="settings-hint drag-hint">Or drag the edges between the areas.</p>
     </div>
-    <p id="settings-status" class="help-status" role="status"></p>
-    <div id="settings-fields"></div>
-    <button id="reset-settings" class="text-button" type="button">Reset settings</button>
-  </dialog>
+  </div>
 
   <dialog id="whole-pack" class="help whole-pack" aria-labelledby="whole-pack-heading" aria-describedby="whole-pack-text">
     <h2 id="whole-pack-heading" class="help-heading"></h2>

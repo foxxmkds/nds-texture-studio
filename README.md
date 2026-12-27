@@ -10,7 +10,7 @@ Choose your `.nds` file, look through the game's 3D textures, and save a pack wi
 
 - **Nothing to install.** It is a web page. Reading the game and enlarging the textures both happen in your browser.
 - **Nothing is uploaded.** Once the page says Ready, you can turn off your internet and everything still works.
-- **Other colours, if you like.** Give the whole pack a look, such as Sunny or Evening, or keep the colours of the game.
+- **Other colours, if you like.** Give single textures or the whole pack a look, such as Sunny or Evening, or keep the colours of the game.
 - **Your own artwork.** Drop a PNG on a texture, or add a whole folder at once.
 - **Your game file stays as it is.** The emulator swaps the textures while you play. Saves, physics and timing don't change.
 

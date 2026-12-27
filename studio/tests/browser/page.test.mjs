@@ -1116,6 +1116,30 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
     assert.equal(await page.evaluate(() => document.activeElement.id), 'open-help')
   })
 
+  await run('keeps Settings open while the keyboard goes through it, also in a narrow window', async t => {
+    const { page } = await visit(t, { tampers: true, viewport: { width: 320, height: 640 } })
+    const one = await studio(page)
+    await one.go(0)
+    await one.make('Winter', { warmth: -60 })
+    await page.evaluate(() => scrollTo(0, 0))
+    await page.getByRole('button', { name: 'Settings' }).focus()
+    await page.keyboard.press('Enter')
+    const reached = []
+    for (let i = 0; i < 12 && reached.at(-1) !== 'copy-filters'; i++) {
+      await page.keyboard.press(name === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab')
+      await page.waitForTimeout(60)
+      assert.equal(await page.evaluate(() => document.querySelector('#settings').matches(':popover-open')), true, `closed after ${reached}`)
+      reached.push(await page.evaluate(() => document.activeElement.id || document.activeElement.name || document.activeElement.className))
+    }
+    assert.equal(reached.at(-1), 'copy-filters', String(reached))
+    // A pack that gets ready does not close it either, and gets the focus afterwards.
+    await page.evaluate(() => document.querySelector('#create-pack').click())
+    await page.getByRole('heading', { name: 'Your texture pack is ready' }).waitFor({ timeout: 60000 })
+    assert.deepEqual(await page.evaluate(() => [document.activeElement.id, document.querySelector('#settings').matches(':popover-open')]), ['copy-filters', true])
+    await page.keyboard.press('Escape')
+    await page.waitForFunction(() => document.activeElement.id === 'result-heading')
+  })
+
   await run('lets the edges of the comparison be dragged', async t => {
     const { page } = await visit(t, { tampers: true, viewport: { width: 1440, height: 900 } })
     await studio(page)
@@ -1168,6 +1192,104 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
     assert.ok(await page.evaluate(() => document.querySelector('.middle').clientWidth >= 180 && document.documentElement.scrollWidth <= innerWidth))
     await page.setViewportSize({ width: 920, height: 520 })
     assert.ok(await page.evaluate(() => document.querySelector('.middle').clientWidth >= 180 && document.querySelector('#split-edge').getBoundingClientRect().bottom <= document.querySelector('#dock').getBoundingClientRect().top))
+  })
+
+  await run('keeps filters in a file and sends them as a link', async t => {
+    const { page } = await visit(t, { tampers: true })
+    const one = await studio(page)
+    await one.go(0)
+    await one.make('Winter', { warmth: -60, detail: 20 })
+    await one.go(1)
+    // This one is still in the editor when Settings opens. It must not be left out.
+    await click(page.getByRole('button', { name: 'New filter' }))
+    await page.getByLabel('Name', { exact: true }).fill("Neon (it's)")
+    await one.slide('filter-hue', 90)
+    await one.slide('filter-tint', 40)
+    await click(one.button('Settings'))
+    await page.getByText('2 filters, only in this browser.').waitFor()
+    const [file] = await Promise.all([page.waitForEvent('download'), click(one.button('Save file'))])
+    assert.equal(file.suggestedFilename(), 'nds-texture-studio-filters.json')
+    const backup = await fs.promises.readFile(await file.path(), 'utf8')
+    const saved = await one.stored()
+    assert.equal(saved.length, 2)
+    assert.equal(JSON.parse(backup).filters.length, 2)
+    await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copied = text } } }) })
+    await click(one.button('Copy link').last())
+    await page.getByRole('button', { name: 'Copied' }).waitFor()
+    const link = await page.evaluate(() => window.copied)
+    // The link on this device: nothing is new, so nothing is asked and it can stay a bookmark.
+    const same = await page.context().newPage()
+    await same.goto(link)
+    await same.getByRole('status').getByText('Ready', { exact: true }).waitFor()
+    assert.equal(await same.getByRole('dialog').count(), 0)
+    assert.equal(same.url(), link)
+    await same.close()
+
+    // Another device.
+    const far = await page.context().browser().newContext()
+    t.after(() => far.close())
+    const other = await far.newPage()
+    await other.goto(link)
+    await other.getByRole('heading', { name: 'Add 2 filters?' }).waitFor()
+    await other.getByText("Neon (it's)").waitFor()
+    await other.getByRole('button', { name: 'Cancel' }).click()
+    await other.waitForFunction(() => !location.hash)
+    const there = await studio(other, p => p.getByRole('status').getByText('Ready', { exact: true }).waitFor())
+    assert.deepEqual(await there.stored(), [])
+    await there.go(0)
+    await there.make('Winter', { warmth: 15 })
+    await other.evaluate(hash => { location.hash = hash }, new URL(link).hash)
+    await click(there.button('Add them'))
+    assert.deepEqual(await there.stored(), ['Winter 15 100 0', 'Winter 2 -60 100 20', saved[1]])
+    await click(look(other, 'Winter 2'))
+    assert.equal(await there.now(), 'Winter 2 100 20')
+
+    // The same link again brings nothing, although one of its filters got a number. A cut link says so.
+    await other.evaluate(hash => { location.hash = hash }, new URL(link).hash)
+    await other.waitForTimeout(200)
+    assert.equal(await other.getByRole('dialog').count(), 0)
+    await other.evaluate(() => { location.hash = '#filters=Fresh~none~100~9~0~0~0~0~0~ffffff~100~0;Cut~none~10' })
+    await other.getByText('1 more could not be read.').waitFor()
+    await other.getByRole('button', { name: 'Cancel' }).click()
+
+    // Without a clipboard the link is in the address bar, but the visitor is not asked about their own filters.
+    await other.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('no')) } }) })
+    await click(there.button('Copy link').first())
+    await other.getByRole('alert').getByText('The link is in the address bar now').waitFor()
+    assert.match(other.url(), /#filters=Winter%202|#filters=Winter/)
+
+    // The file brings nothing new, except the settings if they differ.
+    const input = other.getByLabel('A file with filters and settings')
+    const give = text => input.setInputFiles({ name: 'mine.json', mimeType: 'application/json', buffer: Buffer.from(text) })
+    const changed = JSON.parse(backup)
+    changed.filters[0].hue = 77
+    changed.settings.colour = 'mint'
+    await give(JSON.stringify(changed))
+    await other.getByRole('heading', { name: 'Add Winter 3?' }).waitFor()
+    await other.getByRole('checkbox', { name: 'Also use the page settings in this file' }).check()
+    await other.locator('#confirm-add-filters').click()
+    assert.equal(await other.evaluate(() => document.documentElement.dataset.colour), 'mint')
+    assert.equal((await there.stored()).filter(f => f.startsWith('Winter')).length, 3)
+    await give('{"some":"thing"}')
+    await other.getByRole('alert').getByText('mine.json was not saved by this page.').waitFor()
+
+    // A pack that gets ready behind the question is announced in it, and gets the focus afterwards.
+    await other.evaluate(() => { location.hash = '#filters=Later~none~100~7~0~0~0~0~0~ffffff~100~0' })
+    await other.getByRole('heading', { name: 'Add Later?' }).waitFor()
+    await other.evaluate(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Create texture pack').click())
+    await other.getByText('Your texture pack is ready. Close this window to save it.').waitFor({ timeout: 60000 })
+    await other.getByRole('button', { name: 'Cancel' }).click()
+    await other.waitForFunction(() => document.activeElement.id === 'result-heading')
+    await other.evaluate(() => { location.hash = '#filters=Last~none~100~8~0~0~0~0~0~ffffff~100~0' })
+    await other.getByRole('heading', { name: 'Add Last?' }).waitFor()
+    assert.equal(await other.locator('#add-filters-status').textContent(), '')
+    // A link that is known already does not disturb the open question.
+    await other.evaluate(() => { location.hash = '#filters=Fresh~none~100~15~0~0~0~0~0~ffffff~100~0' })
+    await other.getByRole('heading', { name: 'Add Fresh?' }).waitFor()
+    await other.evaluate(hash => { location.hash = hash }, new URL(link).hash)
+    await other.waitForTimeout(200)
+    await other.getByRole('button', { name: 'Add it' }).click()
+    assert.ok((await there.stored()).some(f => f.startsWith('Fresh')))
   })
 
   await run('fills the sheet without gaps that could be used, in the order of the arrow keys', async t => {

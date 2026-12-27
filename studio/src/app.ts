@@ -1,7 +1,7 @@
 import { demoTexture } from './demo.ts'
 import { loadAssets, readGame, readOwn, Scaler, WorkerError, type Assets, type Choice } from './engine.ts'
 import { FilterEditor } from './filter-editor.ts'
-import { filterName, filtersKey, loadFilters, plainFilter, sameFilter, storeFilter } from './filters.ts'
+import { filterName, filtersKey, loadFilters, plainFilter, sameFilter, storeFilter, storeNew } from './filters.ts'
 import { hasTint, identical, isPlain, lookTitle, sameLook, startOf, starts, tint, type BaseLook, type Filter, type Look } from './look.ts'
 import { LookPanel } from './look-panel.ts'
 import { courses, sharedGroup } from './mkds.ts'
@@ -9,8 +9,9 @@ import type { OwnFile, OwnTexture } from './own.ts'
 import { encodeTexture, makeKey, maxOwn, MiB, residentBudget, type Pack } from './pack.ts'
 import { Rail } from './rail.ts'
 import { SettingsWindow } from './settings-window.ts'
-import { drags } from './settings.ts'
+import { drags, type Values } from './settings.ts'
 import { Edge } from './edge.ts'
+import { backupFor, filtersInLink, linkFor, newOnes, readBackup, type Brought } from './share.ts'
 import { Sheet } from './sheet.ts'
 import { Stage, drawPixels } from './stage.ts'
 import type { RomTexture } from './textures.ts'
@@ -73,6 +74,7 @@ const addManyBtn = byId<HTMLButtonElement>('add-many')
 const removeAllOwnBtn = byId<HTMLButtonElement>('remove-all-own')
 const helpEl = byId<HTMLDialogElement>('help')
 const settingsEl = byId<HTMLElement>('settings')
+const addFiltersEl = byId<HTMLDialogElement>('add-filters')
 const wholePackEl = byId<HTMLDialogElement>('whole-pack')
 const removeFilterEl = byId<HTMLDialogElement>('remove-filter')
 const lookFieldsEl = lookEl.querySelector<HTMLElement>('.look-fields')!
@@ -257,6 +259,10 @@ const lookPanel = new LookPanel(lookEl, {
     const start = allLooks()
     editing = { filter, base: filter, before: filter, stored: unstored.has(filter.id) ? unstored.get(filter.id)! : filter, drafted: false, key: current!.key, start, saved: start, moved: new Set(), touched: false }
     openEditor()
+  },
+  copyFilter() {
+    const filter = current && lookOf(current).filter
+    if (filter) void copyLink(byId('copy-filter'), [filter])
   },
 })
 lookPanel.setFilters(filters)
@@ -611,7 +617,7 @@ function clearFileAlert() {
 }
 
 /** While one of these is open, nothing outside it can be read or heard. */
-const dialogs = [wholePackEl, removeFilterEl, helpEl]
+const dialogs = [addFiltersEl, wholePackEl, removeFilterEl, helpEl]
 const openDialog = () => dialogs.find(dialog => dialog.open)
 const packReady = 'Your texture pack is ready. Close this window to save it.'
 /** The finished pack gets the focus when Settings closes. */
@@ -1511,6 +1517,10 @@ settingsEl.addEventListener('toggle', () => {
 })
 settingsEl.addEventListener('beforetoggle', () => {
   placeSettings()
+  // The one in the editor counts. It is kept before anything is saved or copied.
+  const count = filters.length + (editing && !editing.before && isTouched() ? 1 : 0)
+  byId('backup-text').textContent = count ? `${plural(count, 'filter')}, only in this browser.` : 'No filters of yours yet.'
+  byId<HTMLButtonElement>('copy-filters').disabled = !count
 })
 window.addEventListener('resize', placeSettings)
 // On a phone the button scrolls away with the page.
@@ -1522,6 +1532,125 @@ window.addEventListener('scroll', () => {
 document.addEventListener('focusin', ({ target }) => {
   if (settingsEl.matches(':popover-open') && target instanceof Node && !settingsEl.contains(target) && target !== openSettingsBtn) settingsEl.hidePopover()
 })
+
+// Filters can go into a file or a link, and come back from there.
+byId('save-backup').addEventListener('click', () => {
+  finishEditing()
+  saveFile('nds-texture-studio-filters.json', new Blob([backupFor(filters, settingsWindow.values)], { type: 'application/json' }))
+})
+byId('copy-filters').addEventListener('click', () => {
+  finishEditing()
+  void copyLink(byId('copy-filters'), filters)
+})
+const backupInput = byId<HTMLInputElement>('backup-input')
+byId('open-backup').addEventListener('click', () => backupInput.click())
+backupInput.addEventListener('change', () => {
+  const [file] = backupInput.files ?? []
+  backupInput.value = ''
+  if (file) void openBackup(file)
+})
+
+async function copyLink(button: HTMLElement, list: Filter[]) {
+  const link = linkFor(location.href, list)
+  try {
+    await navigator.clipboard.writeText(link)
+  } catch { // The browser does not allow it. The address bar can be copied from in any case. After a reload it still counts as the visitor's own.
+    history.replaceState({ own: true }, '', link)
+    settingsEl.hidePopover()
+    showAlert('Your browser does not let this page copy. The link is in the address bar now, so you can copy it there.')
+    return
+  }
+  announce('Link copied.')
+  if (button.dataset.text) return
+  button.dataset.text = button.textContent!
+  button.style.minWidth = `${button.getBoundingClientRect().width}px`
+  button.textContent = 'Copied'
+  setTimeout(() => {
+    button.textContent = button.dataset.text!
+    delete button.dataset.text
+    button.style.minWidth = ''
+  }, 2000)
+}
+
+async function openBackup(file: File) {
+  settingsEl.hidePopover()
+  const backup = file.size < 1e6 ? readBackup(await file.text().catch(() => '')) : null
+  if (!backup) return showAlert(`${file.name} was not saved by this page. Filters come in a file such as nds-texture-studio-filters.json.`)
+  if (offerFilters(backup, backup.settings)) return
+  showAlert(backup.missing ? `${unread(backup.missing)} in ${file.name} could not be read. You already have everything else in it.` : `You already have everything that is in ${file.name}.`)
+}
+
+const unread = (missing: number) => plural(missing, 'filter')
+
+/** What the visitor is asked about at the moment. */
+let offer: { filters: Filter[]; settings: Values | null } = { filters: [], settings: null }
+
+/** Shows what new filters do and asks. Returns false if there is nothing new. */
+function offerFilters({ filters: from, missing }: Brought, settings: Values | null): boolean {
+  finishEditing()
+  const fresh = newOnes(from, filters, newId)
+  const { values } = settingsWindow
+  const next = { filters: fresh, settings: settings && Object.keys(values).some(id => values[id] !== settings[id]) ? settings : null }
+  // A question that is already open stays as it is.
+  if (!fresh.length && !next.settings) return false
+  offer = next
+  const many = fresh.length !== 1
+  byId('add-filters-heading').textContent = fresh.length ? `Add ${many ? `${fresh.length} filters` : fresh[0].name}?` : 'Use the page settings in this file?'
+  byId('add-filters-text').textContent = !fresh.length
+    ? 'They replace the settings you have now. You already have the filters in it.'
+    : `${filters.length ? 'Your own filters stay as they are. ' : ''}${game ? `${many ? 'They stand' : 'It stands'} next to the other looks.` : `You find ${many ? 'them' : 'it'} under Look when a game is open.`}`
+  if (missing) byId('add-filters-text').textContent += ` ${missing} more could not be read.`
+  const status = dialogStatus(addFiltersEl)
+  if (status.textContent !== packReady) status.textContent = ''
+  byId('add-settings').hidden = !fresh.length || !offer.settings
+  byId<HTMLInputElement>('add-settings-box').checked = false
+  byId('confirm-add-filters').textContent = !fresh.length ? 'Use them' : many ? 'Add them' : 'Add it'
+  const source = current?.source ?? demoTexture().source
+  byId('add-filters-list').hidden = !fresh.length
+  byId('add-filters-list').replaceChildren(...fresh.map(filter => {
+    const item = document.createElement('li')
+    const canvas = document.createElement('canvas')
+    canvas.setAttribute('aria-hidden', 'true')
+    drawPixels(canvas, tint(source, startOf(filter), !current || hasPlants(current)))
+    const name = document.createElement('span')
+    name.textContent = filter.name
+    item.append(canvas, name)
+    return item
+  }))
+  if (!addFiltersEl.open) addFiltersEl.showModal()
+  return true
+}
+
+byId('cancel-add-filters').addEventListener('click', () => addFiltersEl.close())
+byId('confirm-add-filters').addEventListener('click', () => {
+  addFiltersEl.close()
+  if (offer.settings && (!offer.filters.length || byId<HTMLInputElement>('add-settings-box').checked)) settingsWindow.restore(offer.settings)
+  // Another tab may have added the same ones since the question came up.
+  const fresh = newOnes(offer.filters, [...filters, ...loadFilters()], newId)
+  if (!fresh.length) return
+  const stored = storeNew(fresh)
+  if (!stored) for (const { id } of fresh) unstored.set(id, null)
+  filters = [...filters, ...fresh]
+  lookPanel.setFilters(filters)
+  updateLook()
+  guardLeaving()
+  note = fresh.length === 1 ? `${fresh[0].name} is added.` : `${fresh.length} filters are added.`
+  announce(note)
+  updateActionBar()
+  if (!stored) showAlert('This browser does not store filters. You have them until you close this page.')
+})
+// Answered once is enough, also after a reload.
+addFiltersEl.addEventListener('close', () => {
+  if (filtersInLink(location.hash) && !history.state?.own) history.replaceState(null, '', location.pathname + location.search)
+})
+
+function openLink() {
+  const brought = filtersInLink(location.hash)
+  if (!brought || history.state?.own) return
+  if (!brought.filters.length) showAlert('This link has no filter that can be read. Its end may be missing.')
+  else if (!offerFilters(brought, null) && brought.missing) showAlert(`${unread(brought.missing)} in this link could not be read. Its end may be missing.`)
+}
+window.addEventListener('hashchange', openLink)
 
 // The edges of the comparison.
 const inspectorEl = byId<HTMLElement>('inspector')
@@ -1657,6 +1786,7 @@ async function takeDrop(transfer: DataTransfer, key: string | undefined) {
   }
   const image = (name: string) => /\.png$/i.test(name)
   const images = files.filter(f => image(f.name) || (game && /\.zip$/i.test(f.name)))
+  if (files.length === 1 && /\.json$/i.test(files[0].name)) return void openBackup(files[0].file)
   if (!images.length) {
     const rom = files.find(f => /\.nds$/i.test(f.name))
     if (rom || (files.length && !game)) void loadFile((rom ?? files[0]).file)
@@ -1731,5 +1861,5 @@ document.addEventListener('focusin', ({ target }) => requestAnimationFrame(() =>
 // Browsers put old values back after a reload.
 for (const radio of modelFieldset.querySelectorAll('input')) radio.checked = radio.value === choice
 
-void initDemo()
+void initDemo().then(openLink)
 void startAssetLoad()

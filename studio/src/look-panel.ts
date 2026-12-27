@@ -12,6 +12,7 @@ type Options = {
   undoPack: () => void
   newFilter: () => void
   editFilter: () => void
+  copyFilter: () => void
 }
 export type LookState = {
   texture: RomTexture
@@ -36,12 +37,13 @@ export class LookPanel {
   private readonly note: HTMLElement
   private readonly add: HTMLButtonElement
   private readonly edit: HTMLButtonElement
+  private readonly copy: HTMLButtonElement
   private readonly pick: (radio: HTMLInputElement) => void
   private filters: Filter[] = []
   private look: Look = starts.none
   private pictured: RomTexture | null = null
 
-  constructor(root: HTMLElement, { change, start, usePack, undoPack, newFilter, editFilter }: Options) {
+  constructor(root: HTMLElement, { change, start, usePack, undoPack, newFilter, editFilter, copyFilter }: Options) {
     const one = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!
     this.fields = one('fieldset')
     this.names = [...root.querySelectorAll<HTMLInputElement>('[name="look"]')]
@@ -52,10 +54,12 @@ export class LookPanel {
     this.note = one('.look-note')
     this.add = one('#new-filter')
     this.edit = one('#edit-filter')
+    this.copy = one('#copy-filter')
     this.pick = radio => radio.addEventListener('change', () => { if (radio.checked) change({ ...start(radio.value) }) })
     this.names.forEach(this.pick)
     this.add.addEventListener('click', newFilter)
     this.edit.addEventListener('click', editFilter)
+    this.copy.addEventListener('click', copyFilter)
     this.use.addEventListener('click', usePack)
     this.undo.addEventListener('click', undoPack)
     for (const part of ['strength', 'detail'] as const) {
@@ -109,6 +113,7 @@ export class LookPanel {
     this.use.disabled = asPack
     this.undo.hidden = !canUndo
     this.edit.hidden = !look.filter
+    this.copy.hidden = !look.filter
     if (focused === this.use && asPack && canUndo) this.undo.focus({ preventScroll: true })
     if (focused === this.undo && !canUndo) {
       if (asPack) this.focus()

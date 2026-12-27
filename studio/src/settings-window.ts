@@ -74,6 +74,11 @@ export class SettingsWindow {
     if (done) this.store()
   }
 
+  /** Takes over settings from a file. */
+  restore(values: Values) {
+    this.set(values)
+  }
+
   private choose(id: string, value: string) {
     this.set({ [id]: value, ...(id === 'layout' && Object.fromEntries(Object.keys(drags).map(id => [id, '']))) })
   }

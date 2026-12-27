@@ -75,6 +75,16 @@ export function loadFilters(): Filter[] {
   }
 }
 
+/** Stores new filters, all at once, because other tabs read the list after every change. Returns false if the browser does not store them. */
+export function storeNew(filters: Filter[]): boolean {
+  try {
+    localStorage.setItem(filtersKey, JSON.stringify([...readFilters(localStorage.getItem(filtersKey)), ...filters]))
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Stores one filter, or removes it. Filters that another tab has stored stay. Returns false if the browser does not store it. */
 export function storeFilter(id: string, filter: Filter | null): boolean {
   try {

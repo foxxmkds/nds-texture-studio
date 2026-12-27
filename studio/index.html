@@ -146,6 +146,7 @@
               <button id="undo-pack" class="text-button" type="button" hidden>Undo whole pack</button>
               <span class="look-own">
                 <button id="edit-filter" class="text-button" type="button" hidden>Edit filter</button>
+                <button id="copy-filter" class="text-button" type="button" hidden>Copy link</button>
               </span>
             </div>
           </fieldset>
@@ -241,7 +242,7 @@
     <h3>Which games work?</h3>
     <p>Mario Kart DS works best: textures are sorted by course, and the USA and European versions are tested. Other games may work if they use Nintendo's own 3D file format, as New Super Mario Bros. does. Super Mario 64 DS and Tetris DS use formats of their own, so no textures are found. <a href="https://github.com/foxxmkds/nds-texture-studio/blob/main/docs/supported-games.md" target="_blank" rel="noopener">List of games</a></p>
     <h3>What does a look do?</h3>
-    <p>It changes the colours of the texture in the comparison after upscaling. To change everything at once, press Use for whole pack. Undo whole pack takes that back, and the page asks before it replaces other looks you picked. Sunny is lighter and makes grass a fresh yellow green, Vivid has stronger colours, and Evening is darker and warmer. Strength sets how much of it you get. Detail sharpens and adds a fine grain. With New you make your own filter, starting from the look that the texture has. Your browser remembers your filters on this device. Your own images are never changed. Another pack with a different look is ready quickly, because the page keeps the upscaled textures while it is open. <a href="https://github.com/foxxmkds/nds-texture-studio/blob/main/docs/looks.md" target="_blank" rel="noopener">Guide to looks</a></p>
+    <p>It changes the colours of the texture in the comparison after upscaling. To change everything at once, press Use for whole pack. Undo whole pack takes that back, and the page asks before it replaces other looks you picked. Sunny is lighter and makes grass a fresh yellow green, Vivid has stronger colours, and Evening is darker and warmer. Strength sets how much of it you get. Detail sharpens and adds a fine grain. With New you make your own filter, starting from the look that the texture has. Your browser remembers your filters on this device. To keep them safe or use them elsewhere, save them as a file in Settings, or press Copy link. Whoever opens that link sees what the filters do and can add them. The filters are part of the address and are not sent to any server. Your own images are never changed. Another pack with a different look is ready quickly, because the page keeps the upscaled textures while it is open. <a href="https://github.com/foxxmkds/nds-texture-studio/blob/main/docs/looks.md" target="_blank" rel="noopener">Guide to looks</a></p>
     <h3>How do I use my own images?</h3>
     <p>Pick a texture, open Your own image and choose a PNG for it, or drop the PNG on it. To paint over a texture, save its 4× PNG, edit it and drop it anywhere on this page. The file name says where it belongs. The image must be 2, 4, 8, 16 or 32 times as large as the original. To add many PNGs or a pack at once, press Add PNGs or a pack in the same place, or drop a folder. Your images always go into the pack, also when their course is not ticked. To take them out, open Your images at the top of the list. <a href="https://github.com/foxxmkds/nds-texture-studio/blob/main/docs/custom-textures.md" target="_blank" rel="noopener">Guide to custom textures</a></p>
     <h3>Can I change how this page looks?</h3>
@@ -264,6 +265,16 @@
       </div>
       <div id="settings-fields" class="settings-fields"></div>
       <p class="settings-hint drag-hint">Or drag the edges between the areas.</p>
+      <section class="backup" aria-labelledby="backup-heading">
+        <h3 id="backup-heading">Your filters and settings</h3>
+        <p id="backup-text" class="settings-hint"></p>
+        <div class="backup-actions">
+          <button id="save-backup" class="secondary-button" type="button">Save file</button>
+          <input id="backup-input" type="file" accept=".json,application/json" aria-label="A file with filters and settings" hidden>
+          <button id="open-backup" class="secondary-button" type="button">Open file</button>
+          <button id="copy-filters" class="secondary-button" type="button">Copy link</button>
+        </div>
+      </section>
     </div>
   </div>
 
@@ -275,6 +286,18 @@
       <button id="keep-looks" class="primary-button" type="button"></button>
       <button id="replace-looks" class="secondary-button" type="button"></button>
       <button id="cancel-whole-pack" class="text-button" type="button">Cancel</button>
+    </div>
+  </dialog>
+
+  <dialog id="add-filters" class="help whole-pack" aria-labelledby="add-filters-heading" aria-describedby="add-filters-text">
+    <h2 id="add-filters-heading" class="help-heading"></h2>
+    <p id="add-filters-status" class="help-status" role="status"></p>
+    <ul id="add-filters-list" class="add-filters-list"></ul>
+    <p id="add-filters-text"></p>
+    <label id="add-settings" class="add-settings"><input id="add-settings-box" class="row-box" type="checkbox" autocomplete="off"><span>Also use the page settings in this file</span></label>
+    <div class="whole-pack-actions">
+      <button id="confirm-add-filters" class="primary-button" type="button" autofocus></button>
+      <button id="cancel-add-filters" class="secondary-button" type="button">Cancel</button>
     </div>
   </dialog>
 

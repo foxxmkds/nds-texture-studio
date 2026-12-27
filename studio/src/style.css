@@ -1639,6 +1639,41 @@ body:not(.is-start) .stage-caption {
   margin-top: 8px;
 }
 
+/* What a filter from someone else does, on the texture in the comparison. */
+.add-filters-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7rem, 1fr));
+  gap: 12px;
+  max-height: 40dvh;
+  margin: 14px 0;
+  padding: 2px;
+  overflow: auto;
+  list-style: none;
+}
+
+.add-filters-list li {
+  display: grid;
+  gap: 4px;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.add-filters-list canvas {
+  width: 100%;
+  height: 72px;
+  object-fit: contain;
+}
+
+.add-settings {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+  padding-left: 2px;
+  cursor: pointer;
+}
+
 .whole-pack-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1852,6 +1887,32 @@ body:not(.is-start) .stage-caption {
   margin-top: 6px;
   font-size: 0.9375rem;
   color: var(--muted);
+}
+
+/* What the visitor has made here can be kept in a file or sent as a link. */
+.backup {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 2px solid var(--line);
+}
+
+.backup h3 {
+  font-size: 1.0625rem;
+}
+
+.backup .settings-hint {
+  margin: 0 0 8px;
+}
+
+.backup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.backup-actions .secondary-button {
+  flex: 1 1 auto;
+  padding-inline: 8px;
 }
 
 @media (pointer: coarse) {

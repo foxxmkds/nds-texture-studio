@@ -16,6 +16,30 @@ Upscaling makes textures sharper, but keeps the colours of the game. A look chan
 - **Strength** goes from the upscaled colours at 0 to the full look at 100.
 - **Detail** sharpens edges and adds a fine grain. It brings back some of the structure that upscaling smooths away, for example in asphalt, grass and brick. It works without a filter too.
 
+## Your own filter
+
+Press **New** next to the looks. The new filter starts with what the texture looks like at that moment, so you can build on Sunny, Vivid, Evening, or another filter of yours. The comparison and the texture in the middle follow every change.
+
+![The editor for an own filter below the comparison of a tree that has turned golden](images/filter.webp)
+
+| | |
+| --- | --- |
+| **Brightness** | Lighter or darker. Black stays black, and white stays white. |
+| **Contrast** | Further apart or closer together. |
+| **Colour** | Stronger colours, or fewer, down to grey. |
+| **Warmth** | Towards orange, or towards blue. |
+| **Hue** | Turns all colours around the colour wheel. |
+| **Tint** | Mixes in the tint colour. |
+| **Strength**, **Detail** | The same as the sliders of a look. This is where they start when you pick the filter, and every texture can have its own. |
+
+Give it a name and press **Save filter**. It then stands next to the looks and works in the same way, also with **Use for whole pack**.
+
+- **Edit filter** changes it later. Every texture that uses it changes too, and the page tells you how many there are. **Cancel** takes everything back.
+- If you go on to another texture without pressing Save filter, the page keeps what you changed.
+- If you change the same filter in two tabs, both versions stay.
+- **Delete filter** asks first. Textures that use it go back to No filter.
+- Your browser keeps your filters on this device, for all games. If you clear the data of this site, they are gone.
+
 ## One texture or the whole pack
 
 A look, and both sliders, only change the texture in the comparison. That texture then has a look of its own.
@@ -40,4 +64,4 @@ The look of the whole pack is in the file name, such as `mario-kart-ds-best-qual
 - **Karts, items and effects** keep their greens in Mario Kart DS. Sunny makes them lighter and warmer, but doesn't treat Yoshi or a green shell like grass.
 - **Save 4× PNG** saves the texture with its look. If you paint over it and add it again, it counts as your own image, and no look is added a second time.
 - **A look only changes textures.** Light, shadows, fog and 2D graphics such as the HUD come from the game.
-- The page forgets all looks when you close it or open another game. It warns you if you picked looks that are not in a saved pack yet.
+- The page forgets which texture has which look when you close it or open another game. Your own filters stay. It warns you if you picked looks that are not in a saved pack yet.

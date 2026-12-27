@@ -1,6 +1,8 @@
 import { demoTexture } from './demo.ts'
 import { loadAssets, readGame, readOwn, Scaler, WorkerError, type Assets, type Choice } from './engine.ts'
-import { hasTint, isPlain, lookNames, sameLook, starts, tint, type Look } from './look.ts'
+import { FilterEditor } from './filter-editor.ts'
+import { filterName, filtersKey, loadFilters, plainFilter, sameFilter, storeFilter } from './filters.ts'
+import { hasTint, identical, isPlain, lookTitle, sameLook, startOf, starts, tint, type BaseLook, type Filter, type Look } from './look.ts'
 import { LookPanel } from './look-panel.ts'
 import { courses, sharedGroup } from './mkds.ts'
 import type { OwnFile, OwnTexture } from './own.ts'
@@ -27,7 +29,6 @@ function byId<T extends HTMLElement>(id: string): T {
 const introEl = byId<HTMLElement>('intro')
 const dropZoneEl = byId<HTMLElement>('drop-zone')
 const romInput = byId<HTMLInputElement>('rom-input')
-const gameHeaderEl = byId<HTMLElement>('game-header')
 const gameTitleEl = byId<HTMLElement>('game-title')
 const chooseAnotherBtn = byId<HTMLButtonElement>('choose-another')
 const alertEl = byId<HTMLElement>('alert')
@@ -71,6 +72,8 @@ const removeAllOwnBtn = byId<HTMLButtonElement>('remove-all-own')
 const helpEl = byId<HTMLDialogElement>('help')
 const settingsEl = byId<HTMLDialogElement>('settings')
 const wholePackEl = byId<HTMLDialogElement>('whole-pack')
+const removeFilterEl = byId<HTMLDialogElement>('remove-filter')
+const lookFieldsEl = lookEl.querySelector<HTMLElement>('.look-fields')!
 const alertRowEl = byId<HTMLElement>('alert-row')
 const dropHintEl = byId<HTMLElement>('drop-hint')
 const railTitleEl = byId<HTMLElement>('rail-title')
@@ -139,7 +142,6 @@ let alertFrom: Element | null = null
 let unsaved = false
 let failedPreview: RomTexture | null = null
 let alertAbout: 'file' | 'preview' | 'pack' = 'file'
-/** The look of the pack, and textures that have one of their own. */
 /** The look of every texture that has none of its own in `looks`. */
 let packLook: Look = starts.none
 const looks = new Map<string, Look>()
@@ -149,6 +151,31 @@ const replaced: { pack: Look; looks: ReadonlyMap<string, Look> }[] = []
 let dressed: { plain: Uint8Array<ArrayBuffer>; look: Look; png: Uint8Array<ArrayBuffer> } | null = null
 let tintTimer = 0
 let tintKey = ''
+/** The visitor's own filters, as they are stored in this browser. */
+let filters = loadFilters()
+type Looks = { pack: Look; looks: ReadonlyMap<string, Look>; replaced: { pack: Look; looks: ReadonlyMap<string, Look> }[] }
+/** The filter in the editor. */
+let editing: {
+  filter: Filter
+  /** The filter as it was when the editor opened. `before` is null for a new one. */
+  base: Filter
+  before: Filter | null
+  /** What this page knows to be stored, and whether that comes from this editor. */
+  stored: Filter | null
+  drafted: boolean
+  /** The texture in the comparison. */
+  key: string
+  /** All looks when the editor opened. Every step is worked out from `start`, so none leaves traces. Cancel goes back to `saved`. */
+  start: Looks
+  saved: Looks
+  moved: Set<'strength' | 'detail'>
+  touched: boolean
+} | null = null
+/** Filters that this browser did not store, by id, with the version that it has instead. */
+const unstored = new Map<string, Filter | null>()
+/** Another tab changed the filters while a pack was made or a filter was in the editor. */
+let filtersStale = false
+
 /** Textures scaled with the current model, without a look. The oldest ones leave when they take too much memory. */
 const made = new Map<string, Uint8Array<ArrayBuffer>>()
 let madeBytes = 0
@@ -180,14 +207,18 @@ const sheet = new Sheet(byId<HTMLElement>('tiles'), {
 })
 
 const lookPanel = new LookPanel(lookEl, {
-  start: name => (name === packLook.name ? packLook : starts[name]),
+  start(name) {
+    if (name === packLook.name) return packLook
+    const filter = filters.find(f => f.id === name)
+    return filter ? startOf(filter) : starts[name as BaseLook]
+  },
   change: changeLook,
   usePack() {
     if (packing || !current) return
     const look = lookOf(current)
     const others = [...looks].filter(([key, other]) => key !== current!.key && !own.has(key) && !sameLook(other, look)).length
     if (!others) return changePack(false)
-    const name = lookNames[look.name]
+    const name = lookTitle(look)
     byId('whole-pack-heading').textContent = `Use ${name} for the whole pack?`
     byId('whole-pack-text').textContent = others === 1
       ? `You gave 1 other texture a look of its own. Should it change to ${name} as well?`
@@ -204,7 +235,244 @@ const lookPanel = new LookPanel(lookEl, {
     for (const [key, look] of last.looks) if (!looks.has(key)) looks.set(key, look)
     packChanged('The change to the whole pack is undone.')
   },
+  newFilter() {
+    if (packing || !current) return
+    const { key } = current
+    const look = lookOf(current)
+    const saved = allLooks()
+    // It starts as a copy of what the texture looks like now.
+    const from = look.filter
+      ? { ...look.filter, strength: look.strength }
+      : { ...plainFilter, base: look.name as BaseLook, baseStrength: look.strength }
+    const filter = { ...from, id: newId(), name: filterName('', filters), detail: look.detail }
+    changeLook(startOf(filter))
+    editing = { filter, base: filter, before: null, stored: null, drafted: false, key, start: allLooks(), saved, moved: new Set(), touched: false }
+    openEditor()
+  },
+  editFilter() {
+    const filter = !packing && current && lookOf(current).filter
+    if (!filter) return
+    const start = allLooks()
+    editing = { filter, base: filter, before: filter, stored: unstored.has(filter.id) ? unstored.get(filter.id)! : filter, drafted: false, key: current!.key, start, saved: start, moved: new Set(), touched: false }
+    openEditor()
+  },
 })
+lookPanel.setFilters(filters)
+
+const newId = () => `own-${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 4).toString(36)}`
+
+const editor = new FilterEditor(byId<HTMLFormElement>('filter-editor'), {
+  change(change) {
+    if (!editing) return
+    editing.filter = { ...editing.filter, ...change }
+    for (const part of ['strength', 'detail'] as const) if (part in change) editing.moved.add(part)
+    applyFilter()
+    showEditor()
+  },
+  done: () => finishEditing(true),
+  cancel: () => cancelEditing(true),
+  remove() {
+    if (!editing?.before) return
+    const { id, name } = editing.filter
+    const users = usersOf(id).length
+    byId('remove-filter-heading').textContent = `Delete ${name}?`
+    byId('remove-filter-text').textContent = packLook.name === id
+      ? 'The whole pack uses it and goes back to No filter.'
+      : `${plural(users, 'texture')} ${users === 1 ? 'uses' : 'use'} it and ${users === 1 ? 'goes' : 'go'} back to No filter.`
+    removeFilterEl.showModal()
+  },
+})
+
+function openEditor() {
+  if (!editing) return
+  lookFieldsEl.hidden = true
+  showEditor()
+  editor.open(editing.filter.name, editing.before !== null)
+  guardLeaving()
+}
+
+/** The sliders for strength and detail show the texture in the comparison, which can have its own values. */
+function showEditor() {
+  if (!editing || !current) return
+  const { strength, detail } = lookOf(current)
+  editor.show({ ...editing.filter, strength, detail }, editorNote())
+}
+
+function closeEditor(focus: boolean) {
+  editing = null
+  editor.close()
+  removeFilterEl.close()
+  lookFieldsEl.hidden = false
+  if (filtersStale) syncFilters()
+  updateLook()
+  guardLeaving()
+  if (focus) lookPanel.focus()
+}
+
+function cancelEditing(focus = false) {
+  if (!editing) return
+  const { filter, before, stored, drafted, saved } = editing
+  // A part of the work may have been stored when the page went to the background.
+  if (stored && drafted) {
+    const now = loadFilters().find(f => f.id === filter.id)
+    if (now && sameFilter(now, stored)) storeFilter(filter.id, before?.id === filter.id ? before : null)
+    else filtersStale = true // Another tab went on with it.
+  }
+  const users = usersOf(filter.id)
+  putLooks(saved)
+  if (filter !== before) {
+    lookChanged()
+    redraw(users)
+  }
+  closeEditor(focus)
+}
+
+/** Stores the filter in the editor. If another tab has changed it in the meantime, both versions stay. */
+function keepFilter(): boolean {
+  if (!editing) return false
+  const { stored } = editing
+  let { id } = editing.filter
+  const others = loadFilters()
+  const theirs = stored && others.find(f => f.id === id)
+  let name = filterName(editor.name.trim() || editing.base.name, filters)
+  if (theirs && !sameFilter(theirs, stored)) {
+    id = newId()
+    if (theirs.name === name) name = filterName('', [...filters, ...others])
+    filtersStale = true
+  }
+  if (name !== editing.filter.name || id !== editing.filter.id) {
+    editing.filter = { ...editing.filter, name, id }
+    applyFilter()
+  }
+  const done = storeFilter(id, editing.filter)
+  if (done) {
+    editing.stored = editing.filter
+    editing.drafted = true
+  }
+  return done
+}
+
+const isTouched = () => editing !== null && (editing.touched || editor.name.trim() !== editing.base.name)
+
+/** Keeps the filter in the editor. This also happens by itself when the visitor goes on to something else. Returns a warning if it is not stored. */
+function finishEditing(asked = false): string {
+  if (!editing) return ''
+  // Nothing was changed, so there is nothing to keep. What another tab may have stored stays as well.
+  if (!isTouched() && (editing.before || !asked)) {
+    cancelEditing(asked)
+    return ''
+  }
+  const done = keepFilter()
+  const { filter, stored } = editing
+  if (done) unstored.delete(filter.id)
+  else unstored.set(filter.id, stored)
+  filters = filters.some(f => f.id === filter.id) ? filters.map(f => (f.id === filter.id ? filter : f)) : [...filters, filter]
+  lookPanel.setFilters(filters)
+  closeEditor(asked)
+  note = done ? `${filter.name} is saved in this browser.` : `This browser does not store ${filter.name}. You have it until you close this page.`
+  announce(note)
+  updateActionBar()
+  return done ? '' : note
+}
+
+const usersOf = (id: string) => (game?.textures ?? []).filter(t => !own.has(t.key) && lookOf(t).name === id)
+
+function editorNote(): string {
+  if (!editing?.before) return ''
+  const { key, filter } = editing
+  if (packLook.name === filter.id) return 'The whole pack uses this filter and changes too.'
+  const others = usersOf(filter.id).filter(t => t.key !== key).length
+  return others ? `${plural(others, 'other texture')} ${others === 1 ? 'uses' : 'use'} this filter and ${others === 1 ? 'changes' : 'change'} too.` : ''
+}
+
+const allLooks = (): Looks => ({ pack: packLook, looks: new Map(looks), replaced: replaced.map(step => ({ ...step })) })
+
+/** Puts looks in place, each one as `by` gives it back. `key` is the texture it belongs to. Undo has some that belong to none. */
+function putLooks(from: Looks, by: (look: Look, key?: string) => Look = look => look) {
+  packLook = by(from.pack, '')
+  looks.clear()
+  for (const [key, look] of from.looks) looks.set(key, by(look, key))
+  replaced.splice(0, replaced.length, ...from.replaced.map(step => ({
+    pack: by(step.pack),
+    looks: new Map([...step.looks].map(([key, look]) => [key, by(look)])),
+  })))
+}
+
+/** Every look with the filter follows, also the ones that Undo would bring back. Strength and detail stay where a texture has its own. */
+function applyFilter() {
+  if (!editing) return
+  const { filter, base, start, moved } = editing
+  const shown = start.looks.has(editing.key) ? editing.key : ''
+  editing.touched = true
+  putLooks(start, (look, key) => {
+    if (look.name !== base.id) return look
+    const next = { ...look, name: filter.id, filter }
+    for (const part of moved) if (key === shown || look[part] === base[part]) next[part] = filter[part]
+    return next
+  })
+  updateLook()
+  lookChanged()
+  clearTimeout(tintTimer)
+  if (tintKey) sheet.refresh(tintKey)
+  tintKey = ''
+  tintTimer = window.setTimeout(() => redraw(usersOf(filter.id)), 120)
+}
+
+function redraw(textures: RomTexture[]) {
+  for (const { key } of textures) sheet.refresh(key)
+}
+
+function removeFilter() {
+  if (!editing) return
+  const { filter: { id, name }, before } = editing
+  const users = usersOf(id)
+  const own = [...looks].filter(([, look]) => look.name === id).map(([key]) => key)
+  putLooks(allLooks(), look => (look.name === id ? starts.none : look))
+  // They follow the pack again if it has no filter either. A texture for which No filter was picked keeps that.
+  if (identical(packLook, starts.none)) for (const key of own) looks.delete(key)
+  storeFilter(id, null)
+  unstored.delete(id)
+  filters = filters.filter(f => f.id !== id && f.id !== before?.id)
+  lookPanel.setFilters(filters)
+  closeEditor(true)
+  lookChanged()
+  redraw(users)
+  note = `${name} is deleted.`
+  announce(note)
+  updateActionBar()
+}
+
+/** Takes over what another tab has done to the filters. */
+function syncFilters() {
+  filtersStale = packing || editing !== null
+  if (filtersStale) return
+  const before = new Map(filters.map(f => [f.id, f]))
+  // What the browser did not store is only here, so this version counts.
+  const now = loadFilters().map(f => {
+    const old = before.get(f.id)
+    return old && (unstored.has(f.id) || sameFilter(old, f)) ? old : f
+  })
+  // A filter that is gone stays here as long as something uses it.
+  const used = new Set([packLook, ...looks.values(), ...replaced.flatMap(step => [step.pack, ...step.looks.values()])].map(look => look.name))
+  filters = [...now, ...filters.filter(({ id }) => (used.has(id) || unstored.has(id)) && !now.some(f => f.id === id))]
+  lookPanel.setFilters(filters)
+  const changed = new Map(now.filter(f => used.has(f.id) && before.has(f.id) && before.get(f.id) !== f).map(f => [f.id, f]))
+  if (changed.size) {
+    putLooks(allLooks(), look => {
+      const filter = changed.get(look.name)
+      if (!filter) return look
+      const next = { ...look, filter }
+      for (const part of ['strength', 'detail'] as const) if (look[part] === look.filter?.[part]) next[part] = filter[part]
+      return next
+    })
+    lookChanged()
+    for (const id of changed.keys()) redraw(usersOf(id))
+    note = changed.size === 1 ? `${[...changed.values()][0].name} was changed in another tab.` : 'Some of your filters were changed in another tab.'
+    announce(note)
+    updateActionBar()
+  }
+  updateLook()
+}
 
 const lookOf = ({ key }: RomTexture) => looks.get(key) ?? packLook
 /** Yoshi, Luigi and green shells are as green as grass, but they are not. */
@@ -219,7 +487,7 @@ function changeLook(look: Look) {
   if (packing || !current) return
   const { key } = current
   const before = lookOf(current)
-  if (sameLook(look, packLook)) looks.delete(key)
+  if (identical(look, packLook)) looks.delete(key)
   else looks.set(key, look)
   updateLook()
   if (sameLook(before, look)) return
@@ -250,7 +518,7 @@ function changePack(all: boolean) {
   replaced.push({ pack: packLook, looks: gone })
   for (const k of gone.keys()) looks.delete(k)
   packLook = look
-  packChanged(`${lookNames[look.name]} is now on the whole pack.`)
+  packChanged(`${lookTitle(look)} is now on the whole pack.`)
 }
 
 function packChanged(message: string) {
@@ -269,10 +537,11 @@ function updateLook() {
   const mine = own.has(current.key)
   const look = lookOf(current)
   lookPanel.show({ texture: current, look, plants: hasPlants(current), asPack: sameLook(look, packLook), canUndo: replaced.length > 0, mine, disabled: packing })
-  captionLook.hidden = !looks.has(current.key) || mine
+  captionLook.hidden = mine || sameLook(look, packLook)
 }
 
 function showTab(tab: HTMLButtonElement) {
+  if (tab === ownTab) finishEditing()
   for (const [button, panel] of [[lookTab, lookEl], [ownTab, ownEl]] as const) {
     button.setAttribute('aria-selected', String(button === tab))
     button.tabIndex = button === tab ? 0 : -1
@@ -303,8 +572,11 @@ function formatBytes(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1000))} KB`
 }
 
+const lookSlug = (look: Look) =>
+  lookTitle(look).normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'my-filter'
+
 function packFilename(g: Game, model: Choice, look: Look): string {
-  const suffix = `${model === 'quality' ? 'best-quality' : 'fast'}-4x${hasTint(look) ? `-${look.name}` : ''}`
+  const suffix = `${model === 'quality' ? 'best-quality' : 'fast'}-4x${hasTint(look) ? `-${lookSlug(look)}` : ''}`
   if (g.mkds) return `mario-kart-ds-${suffix}.zip`
   const code = g.code.toLowerCase().replace(/[^a-z0-9]/g, '') || 'game'
   return `ds-${code}-${suffix}.zip`
@@ -317,7 +589,7 @@ function beforeUnload(e: BeforeUnloadEvent) {
 
 /** Asks before the page is left while something would be lost: a running pack, an unsaved pack, own images. */
 function guardLeaving() {
-  if (packing || unsaved || ownUnsaved || (looksUnsaved && looks.size)) window.addEventListener('beforeunload', beforeUnload)
+  if (packing || unsaved || ownUnsaved || (looksUnsaved && looks.size) || editing || unstored.size) window.addEventListener('beforeunload', beforeUnload)
   else window.removeEventListener('beforeunload', beforeUnload)
 }
 
@@ -337,7 +609,7 @@ function clearFileAlert() {
 }
 
 /** While Help or Settings is open, nothing outside it can be read or heard. */
-const openDialog = () => [helpEl, settingsEl, wholePackEl].find(dialog => dialog.open)
+const openDialog = () => [helpEl, settingsEl, wholePackEl, removeFilterEl].find(dialog => dialog.open)
 const dialogStatus = (dialog: HTMLDialogElement) => dialog.querySelector<HTMLElement>('.help-status')!
 function tellDialog(message: string) {
   const dialog = openDialog()
@@ -393,7 +665,7 @@ function updateActionBar() {
   const toScale = selection.filter(t => !own.has(t.key) && !made.has(t.key))
   const parts = [plural(selection.length, 'texture')]
   if (own.size) parts.push(`${own.size} of them yours`)
-  if (hasTint(packLook)) parts.push(lookNames[packLook.name])
+  if (hasTint(packLook)) parts.push(lookTitle(packLook))
   else if (packLook.detail) parts.push('more detail')
   const special = withOwnLook(selection)
   if (special) parts.push(`${special} with ${special === 1 ? 'its' : 'their'} own look`)
@@ -450,6 +722,7 @@ function dismissResult() {
 }
 
 function showTexture(texture: RomTexture) {
+  if (texture.key !== current?.key) finishEditing()
   current = texture
   const { width, height } = texture.source
   captionMain.textContent = texture.name
@@ -535,7 +808,7 @@ async function showFinished(texture: RomTexture, by: Scaler): Promise<boolean> {
     const png = await finish(texture, plain, by)
     // A pack may have made the same texture again in the meantime. Only another model makes this one wrong.
     if (texture !== current || own.has(texture.key) || by !== scaler || !made.has(texture.key)) return false
-    return await stage.setUpscaled(png, hasTint(look) ? `4×, ${lookNames[look.name]}` : '4×')
+    return await stage.setUpscaled(png, hasTint(look) ? `4×, ${lookTitle(look)}` : '4×')
   } finally {
     finishing = false
     const again = finishAgain && !previewAbort // A texture that is being upscaled comes here by itself.
@@ -636,8 +909,9 @@ function largestTexture(list: RomTexture[]): RomTexture | undefined {
 }
 
 function applyGame(loaded: Game) {
+  const warning = finishEditing()
   outdateResult()
-  note = ''
+  note = warning
   forgetMade()
   wholePackEl.close()
   // The same game again keeps its looks. Another one starts without.
@@ -651,7 +925,7 @@ function applyGame(loaded: Game) {
   const keys = new Set(loaded.textures.map(t => t.key))
   const lost = [...own.keys()].filter(key => !keys.has(key))
   for (const key of lost) own.delete(key)
-  if (lost.length) note = `${plural(lost.length, 'image')} of yours did not fit this game and ${lost.length === 1 ? 'was' : 'were'} removed.`
+  if (lost.length) note = `${warning && `${warning} `}${plural(lost.length, 'image')} of yours did not fit this game and ${lost.length === 1 ? 'was' : 'were'} removed.`
   if (!own.size) ownUnsaved = false
   guardLeaving()
   game = loaded
@@ -660,7 +934,6 @@ function applyGame(loaded: Game) {
   document.body.classList.remove('is-start')
   romInput.tabIndex = -1
   romInput.setAttribute('aria-hidden', 'true') // "Change file" stands in for it.
-  gameHeaderEl.hidden = false
   coursesPanelEl.hidden = false
   railHintEl.hidden = !loaded.mkds
   middleEl.hidden = false
@@ -695,6 +968,7 @@ function updateOwnRow() {
 }
 
 function ownChanged(keys: string[]) {
+  if (editing && own.has(editing.key)) finishEditing()
   updateOwnRow()
   if (!own.size) ownUnsaved = false
   guardLeaving()
@@ -860,7 +1134,7 @@ function showResult(
   savePackLink.download = packFilename(packGame, packChoice, look)
   savePackLink.textContent = `Save texture pack (${formatBytes(pack.zip.byteLength)})`
   const facts = [packChoice === 'quality' ? 'Best quality' : 'Fast']
-  if (hasTint(look)) facts.push(lookNames[look.name])
+  if (hasTint(look)) facts.push(lookTitle(look))
   else if (look.detail) facts.push('more detail')
   if (special) facts.push(`${plural(special, 'texture')} with ${special === 1 ? 'its' : 'their'} own look`)
   resultSummaryEl.textContent = `${gameTitleEl.textContent}, ${facts.join(', ')}, ${plural(pack.textures, 'texture')}: ${chosenGroups.join(', ')}`
@@ -917,8 +1191,9 @@ async function startPack() {
   const selection = selectedTextures()
   if (!selection.length) return
 
+  const warning = finishEditing()
   dismissResult()
-  showAlert('')
+  showAlert(warning)
   note = ''
   packing = true
   setControlsDisabled(true)
@@ -999,6 +1274,7 @@ async function startPack() {
     sheet.setWaiting(null)
     guardLeaving()
     setControlsDisabled(false)
+    if (filtersStale) syncFilters()
     const focused = document.activeElement === cancelPackBtn
     actionWorkingEl.hidden = true
     updateActionBar()
@@ -1161,6 +1437,16 @@ for (const [id, all] of [['keep-looks', false], ['replace-looks', true]] as cons
   })
 }
 byId<HTMLButtonElement>('cancel-whole-pack').addEventListener('click', () => wholePackEl.close())
+window.addEventListener('storage', e => { if (e.key === filtersKey || e.key === null) syncFilters() })
+// A phone can close a page in the background without asking.
+document.addEventListener('visibilitychange', () => { if (document.hidden && isTouched()) keepFilter() })
+window.addEventListener('pagehide', () => { if (isTouched()) keepFilter() })
+
+byId<HTMLButtonElement>('keep-filter').addEventListener('click', () => removeFilterEl.close())
+byId<HTMLButtonElement>('confirm-remove-filter').addEventListener('click', () => {
+  removeFilterEl.close()
+  removeFilter()
+})
 
 for (const dialog of [helpEl, settingsEl]) {
   byId<HTMLButtonElement>(`open-${dialog.id}`).addEventListener('click', () => dialog.showModal())
@@ -1369,6 +1655,14 @@ const measureBar = () => {
 }
 new ResizeObserver(measureBar).observe(dockEl)
 window.addEventListener('resize', measureBar)
+// Nor behind the comparison, where that stays in place while the controls scroll.
+const inspectorEl = document.querySelector<HTMLElement>('.inspector')!
+const viewportEl = inspectorEl.querySelector<HTMLElement>('.stage-viewport')!
+const measureStage = new ResizeObserver(() => {
+  inspectorEl.style.scrollPaddingTop = getComputedStyle(viewportEl).position === 'sticky' ? `${viewportEl.offsetHeight + 8}px` : ''
+})
+measureStage.observe(inspectorEl)
+measureStage.observe(viewportEl)
 // WebKit ignores the margin in style.css when the Tab key moves the focus.
 document.addEventListener('focusin', ({ target }) => requestAnimationFrame(() => {
   if (!(target instanceof HTMLElement) || !target.matches(':focus-visible') || dockEl.contains(target) || !barCovers()) return

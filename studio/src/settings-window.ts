@@ -16,6 +16,7 @@ export class SettingsWindow {
     for (const { id, name, choices, colour } of settings) {
       const field = document.createElement('fieldset')
       field.className = 'setting'
+      field.dataset.setting = id
       const legend = document.createElement('legend')
       legend.textContent = name
       const row = document.createElement('div')

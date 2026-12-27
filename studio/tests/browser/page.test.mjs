@@ -101,7 +101,7 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
     context.setDefaultTimeout(12_000)
     if (init) await context.addInitScript(init)
     const page = await context.newPage()
-    page.on('pageerror', e => problems.push(String(e)))
+    page.on('pageerror', e => problems.push(`${e}\n${e.stack}`))
     page.on('console', m => { if (m.type() === 'error') problems.push(m.text()) })
     const seen = () => [...requests.map(r => `${r.method} ${r.url}`), ...site.requests].filter(r => !r.endsWith('/icon.svg')) // The tab icon may come late.
     const visited = { site, context, page, requests, problems }
@@ -574,6 +574,336 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
     assert.equal(await page.getByText('Has its own look').isVisible(), false)
   })
 
+  await run('makes, changes and deletes own filters', async t => {
+    const { page } = await visit(t, { tampers: true }) // It opens the page a second time.
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    const keys = await page.locator('.tile').evaluateAll(list => list.map(e => e.dataset.key))
+    const [a, b, c] = keys
+    const go = key => page.locator(`.tile[data-key="${key}"] input`).evaluate(e => e.click())
+    const button = name => page.getByRole('button', { name, exact: true })
+    const chosen = () => page.evaluate(() => document.querySelector('[name=look]:checked').parentElement.innerText.trim())
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('nds-texture-studio-filters') ?? '[]').map(f => [f.name, f.base, f.warmth, f.detail]))
+    const slider = name => page.getByRole('slider', { name, exact: true })
+
+    // Cancel takes a new filter back, together with the look that the texture had.
+    await go(a)
+    await click(look(page, 'Evening'))
+    await click(button('New filter'))
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'filter-name')
+    await slider('Warmth').fill('50')
+    await tag(page, '4×, My filter')
+    await click(button('Cancel'))
+    await tag(page, '4×, Evening')
+    assert.deepEqual([await chosen(), await stored()], ['Evening', []])
+
+    // A new one starts from the look of the texture and changes this texture only.
+    await click(button('New filter'))
+    await slider('Warmth').fill('50')
+    await slider('Detail').fill('30')
+    await page.getByRole('textbox', { name: 'Name' }).fill('Warm <b>road</b>')
+    await page.keyboard.press('Enter')
+    await tag(page, '4×, Warm <b>road</b>')
+    await page.getByText('Warm <b>road</b> is saved in this browser.').first().waitFor()
+    assert.deepEqual(await stored(), [['Warm <b>road</b>', 'evening', 50, 30]])
+    assert.equal(await page.evaluate(() => document.activeElement.checked), true)
+    await go(b)
+    assert.equal(await chosen(), 'No filter')
+
+    // Going on to another texture keeps the changes. Other textures with the filter follow, also in the pack.
+    await click(look(page, 'Warm <b>road</b>'))
+    await click(button('Edit filter'))
+    await page.getByText('1 other texture uses this filter and changes too.').waitFor()
+    await slider('Warmth').fill('-100')
+    await slider('Colour').fill('-100')
+    await page.getByRole('textbox', { name: 'Name' }).fill('Ice')
+    await go(c)
+    assert.deepEqual([await chosen(), await stored()], ['No filter', [['Ice', 'evening', -100, 30]]])
+    await go(a)
+    assert.equal(await chosen(), 'Ice')
+    await tag(page, '4×, Ice')
+    await click(wholePack(page))
+    await click(create(page))
+    const { file, zip } = await save(page)
+    assert.match(file, /-4x-ice\.zip$/)
+    const files = readZip(zip)
+    for (const key of [a, b, c]) {
+      const { data } = readPng(key, files[key], false)
+      let red = 0, blue = 0
+      for (let i = 0; i < data.length; i += 4) if (data[i + 3]) { red += data[i]; blue += data[i + 2] }
+      assert.ok(blue > red * 1.2, `${key} is not cold: ${red} ${blue}`)
+    }
+
+    // They are there on the next visit.
+    const again = await page.context().newPage()
+    await again.goto(page.url())
+    assert.equal(await again.locator('.look-name', { hasText: 'Ice' }).count(), 1)
+    await again.close()
+
+    // Deleting asks first.
+    await click(button('Edit filter'))
+    await click(button('Delete filter'))
+    await page.getByRole('heading', { name: 'Delete Ice?' }).waitFor()
+    await click(button('No, keep it'))
+    await click(button('Delete filter'))
+    await click(button('Yes, delete it'))
+    await page.getByText('Ice is deleted.').first().waitFor()
+    assert.deepEqual([await chosen(), await stored(), await look(page, 'Ice').count()], ['No filter', [], 0])
+    await tag(page, '4×')
+  })
+
+  /** A page with a game open, and short ways to use its looks. */
+  async function studio(page, wait = ready) {
+    await wait(page)
+    await choose(page, nds(rom))
+    await page.getByRole('heading', { name: 'Mario Kart DS', exact: true }).waitFor()
+    await wait(page)
+    const keys = await page.locator('.tile').evaluateAll(list => list.map(e => e.dataset.key))
+    const go = i => page.locator(`.tile[data-key="${keys[i]}"] input`).evaluate(e => e.click())
+    const button = name => page.getByRole('button', { name, exact: true })
+    const slide = (id, value) => page.locator(`#${id}`).fill(String(value))
+    const now = () => page.evaluate(() => `${document.querySelector('[name=look]:checked')?.parentElement.innerText.trim()} ${document.querySelector('#look-strength').value} ${document.querySelector('#look-detail').value}`)
+    const all = async n => { const list = []; for (let i = 0; i < n; i++) { await go(i); list.push(await now()) } return list }
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('nds-texture-studio-filters') ?? '[]').map(f => `${f.name} ${f.warmth} ${f.strength} ${f.detail}`))
+    const make = async (name, values) => {
+      await click(button('New filter'))
+      for (const [part, value] of Object.entries(values)) await slide(`filter-${part}`, value)
+      await page.locator('#filter-name').fill(name)
+      await click(button('Save filter'))
+    }
+    const asks = () => page.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })))
+    return { go, button, slide, now, all, stored, make, asks }
+  }
+
+  await run('leaves strength and detail of other textures alone while a filter is edited', async t => {
+    const { page } = await visit(t)
+    const { go, button, slide, all, stored, make } = await studio(page)
+    await go(0)
+    await make('X', { warmth: 20, detail: 20 })
+    for (const [i, detail, strength] of [[1, 50, 70], [2, 35, 100], [3, 20, 100]]) {
+      await go(i)
+      await click(look(page, 'X'))
+      await slide('look-detail', detail)
+      await slide('look-strength', strength)
+    }
+    const before = ['X 100 20', 'X 70 50', 'X 100 35', 'X 100 20']
+    assert.deepEqual(await all(4), before)
+    // Cancel at once.
+    await go(1)
+    await click(button('Edit filter'))
+    assert.deepEqual([await page.locator('#filter-detail').inputValue(), await page.locator('#filter-strength').inputValue()], ['50', '70'])
+    await click(button('Cancel'))
+    assert.deepEqual(await all(4), before)
+    // Another slider.
+    await go(1)
+    await click(button('Edit filter'))
+    await slide('filter-warmth', 45)
+    await click(button('Save filter'))
+    assert.deepEqual(await all(4), before)
+    assert.deepEqual(await stored(), ['X 45 100 20'])
+    // Detail passes the values of the others on its way.
+    await go(0)
+    await click(button('Edit filter'))
+    for (const v of [30, 35, 40, 50, 65]) await slide('filter-detail', v)
+    await click(button('Cancel'))
+    assert.deepEqual(await all(4), before)
+    await go(0)
+    await click(button('Edit filter'))
+    for (const v of [30, 35, 40, 50, 65]) await slide('filter-detail', v)
+    await click(button('Save filter'))
+    assert.deepEqual(await all(4), ['X 100 65', 'X 70 50', 'X 100 35', 'X 100 65'])
+    // The pack has other values than this texture.
+    await go(1)
+    await click(wholePack(page))
+    await click(button('No, keep their looks'))
+    await go(2)
+    await click(button('Edit filter'))
+    await slide('filter-warmth', -45)
+    await click(button('Cancel'))
+    assert.deepEqual(await all(4), ['X 100 65', 'X 70 50', 'X 100 35', 'X 100 65'])
+    await go(4)
+    assert.equal(await page.locator('#look-detail').inputValue(), '50')
+  })
+
+  await run('keeps No filter where it was picked when the filter of the pack is deleted', async t => {
+    const { page } = await visit(t)
+    const { go, button, all, make } = await studio(page)
+    await go(0)
+    await make('Y', { warmth: 40 })
+    await click(wholePack(page))
+    await go(1)
+    await click(look(page, 'No filter'))
+    await go(0)
+    await click(button('Edit filter'))
+    await click(button('Delete filter'))
+    await page.getByText('The whole pack uses it and goes back to No filter.').waitFor()
+    await click(button('Yes, delete it'))
+    await click(look(page, 'Evening'))
+    await click(wholePack(page))
+    // Nothing that can be seen would be lost, so an equal look may follow. A different one is asked about.
+    await page.getByText('You gave 1 other texture a look of its own.').waitFor()
+    await click(button('No, keep its look'))
+    assert.deepEqual((await all(3)).map(s => s.replace(/ \d+ \d+$/, '')), ['Evening', 'No filter', 'Evening'])
+  })
+
+  await run('never loses a filter to another tab', async t => {
+    const { page } = await visit(t, { tampers: true })
+    const one = await studio(page)
+    await one.go(0)
+    await one.make('X', { warmth: 10 })
+    const other = await page.context().newPage()
+    await other.goto(page.url())
+    const two = await studio(other, p => p.getByRole('status').getByText('Ready', { exact: true }).waitFor())
+    await two.go(0)
+    await click(look(other, 'X'))
+    await click(two.button('Edit filter'))
+    await two.slide('filter-warmth', -80)
+    await other.locator('#filter-name').fill('X blue')
+    // The first tab opens the same filter before the second one saves it, and changes nothing.
+    await click(one.button('Edit filter'))
+    await click(two.button('Save filter'))
+    await one.go(1)
+    assert.deepEqual(await two.stored(), ['X blue -80 100 0'])
+    await page.waitForFunction(() => [...document.querySelectorAll('.look-name')].some(e => e.innerText.trim() === 'X blue'))
+    assert.deepEqual(await one.all(1), ['X blue 100 0'])
+    // Now both change it. Both versions stay.
+    await click(one.button('Edit filter'))
+    await one.slide('filter-warmth', 60)
+    await click(two.button('Edit filter'))
+    await two.slide('filter-warmth', -20)
+    await click(two.button('Save filter'))
+    await click(one.button('Save filter'))
+    assert.deepEqual((await one.stored()).map(s => s.replace(/^.*? (-?\d+ \d+ \d+)$/, '$1')).sort(), ['-20 100 0', '60 100 0'])
+    assert.equal(new Set((await one.stored()).map(s => s.replace(/ -?\d+ \d+ \d+$/, ''))).size, 2)
+    assert.equal(await page.locator('.look-name input').count(), 6)
+
+    // The page goes to the background while a filter is changed, and the other tab goes on with it. Cancel leaves that alone.
+    const shown = (await one.now()).replace(/ \d+ \d+$/, '')
+    await click(one.button('Edit filter'))
+    await one.slide('filter-warmth', 5)
+    await page.evaluate(() => { dispatchEvent(new Event('pagehide')) })
+    await two.go(2)
+    await click(look(other, shown))
+    await click(two.button('Edit filter'))
+    await two.slide('filter-warmth', 95)
+    await two.slide('filter-detail', 40)
+    await click(two.button('Save filter'))
+    await click(one.button('Cancel'))
+    assert.equal((await one.stored()).filter(s => s === `${shown} 95 100 40`).length, 1)
+    assert.equal(await one.now(), `${shown} 100 40`)
+
+    // A filter that did not change is still the same one, so nothing is asked.
+    await two.go(3)
+    await two.make('Z', { hue: 30 })
+    await page.waitForFunction(() => [...document.querySelectorAll('.look-name')].some(e => e.innerText.trim() === 'Z'))
+    await one.go(1)
+    await click(look(page, shown))
+    await click(wholePack(page))
+    await page.getByText(`${shown} is now on the whole pack.`).first().waitFor()
+    await other.close()
+  })
+
+  await run('keeps an unfinished filter when the page goes away', async t => {
+    const { page } = await visit(t)
+    const { go, button, slide, stored, now, asks } = await studio(page)
+    const leave = () => page.evaluate(() => { dispatchEvent(new Event('pagehide')) })
+    await go(0)
+    await click(button('New filter'))
+    await leave()
+    assert.deepEqual(await stored(), []) // Nothing was changed yet.
+    await slide('filter-warmth', 30)
+    assert.equal(await asks(), true)
+    await leave()
+    assert.deepEqual(await stored(), ['My filter 30 100 0'])
+    await click(button('Cancel'))
+    assert.deepEqual([await stored(), await now()], [[], 'No filter 100 0'])
+  })
+
+  await run('warns before a filter is lost that the browser does not store', async t => {
+    const { page } = await visit(t, { init: () => { Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('no', 'SecurityError') } }) } })
+    const { go, button, slide, asks } = await studio(page)
+    await go(0)
+    await click(button('New filter'))
+    await slide('filter-warmth', 30)
+    await click(create(page))
+    await save(page)
+    await page.getByText('This browser does not store My filter. You have it until you close this page.').first().waitFor()
+    assert.equal(await asks(), true)
+  })
+
+  await run('keeps filters that did not fit into the storage until the page is closed', async t => {
+    const { page } = await visit(t)
+    const { go, button, slide, stored, make, asks } = await studio(page)
+    await page.evaluate(() => { window.realSet = Storage.prototype.setItem })
+    const full = on => page.evaluate(on => { Storage.prototype.setItem = on ? () => { throw new DOMException('full', 'QuotaExceededError') } : window.realSet }, on)
+    await go(0)
+    await make('Old', { warmth: 10 })
+    await full(true)
+    await click(button('Edit filter'))
+    await slide('filter-warmth', 80)
+    await click(button('Save filter'))
+    await make('New one', { hue: 20 })
+    await click(look(page, 'No filter'))
+    // Another tab changes something.
+    await page.evaluate(() => { dispatchEvent(new StorageEvent('storage', { key: 'nds-texture-studio-filters' })) })
+    assert.equal(await look(page, 'New one').count(), 1)
+    await click(look(page, 'Old'))
+    await click(button('Edit filter'))
+    assert.equal(await page.locator('#filter-warmth').inputValue(), '80')
+    // As soon as there is room again, they are stored and nothing has to be asked.
+    await full(false)
+    await page.locator('#filter-name').fill('   ')
+    await slide('filter-warmth', 85)
+    await click(button('Save filter'))
+    assert.deepEqual(await stored(), ['Old 85 100 0'])
+    await click(look(page, 'New one'))
+    await click(button('Edit filter'))
+    await click(button('Delete filter'))
+    await click(button('Yes, delete it'))
+    await click(create(page))
+    await save(page)
+    assert.equal(await asks(), false)
+  })
+
+  await run('shows the field that gets the focus, also in a low window with many filters', async t => {
+    const { page } = await visit(t, { viewport: { width: 1280, height: 720 } })
+    const { go, button, make } = await studio(page)
+    await page.evaluate(() => { document.documentElement.dataset.preview = 'large' })
+    await go(0)
+    for (let i = 0; i < 6; i++) await make(`WWWWWWWWWWWWWWWWWWWWWW${i}`, {})
+    const visible = () => page.evaluate(() => {
+      const box = (document.activeElement.closest('.look-name') ?? document.activeElement).getBoundingClientRect()
+      return box.top >= document.querySelector('.stage-viewport').getBoundingClientRect().bottom - 1 && box.bottom <= document.querySelector('#dock').getBoundingClientRect().top + 1
+    })
+    for (const [width, height] of [[1280, 720], [1000, 700]]) {
+      await page.setViewportSize({ width, height })
+      await page.waitForTimeout(150)
+      await click(button('Edit filter'))
+      assert.equal(await visible(), true, `the name at ${width}`)
+      await click(button('Delete filter'))
+      assert.equal(await page.evaluate(() => { const e = document.querySelector('#remove-filter'); return e.scrollWidth > e.clientWidth }), false)
+      await click(button('No, keep it'))
+      await click(button('Cancel'))
+      assert.equal(await visible(), true, `the look at ${width}`)
+    }
+  })
+
+  await run('does not jump to another look when the strength reaches 0', async t => {
+    const { page } = await visit(t)
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    await click(look(page, 'Vivid'))
+    const strength = page.getByRole('slider', { name: 'Strength' })
+    await strength.fill('0')
+    await tag(page, '4×')
+    assert.deepEqual([await look(page, 'Vivid').isChecked(), await strength.inputValue(), await strength.isDisabled()], [true, '0', false])
+    assert.equal(await page.getByText('Has its own look').isVisible(), false)
+  })
+
   await run('uses every texture it still has when they do not all fit into memory', async t => {
     const { page } = await visit(t)
     await ready(page)
@@ -710,8 +1040,16 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
     const usual = await width()
     await click(page.getByRole('button', { name: 'Settings' }))
     await click(look(page, 'Green'))
-    await click(look(page, 'Large'))
+    const group = name => page.getByRole('group', { name })
+    await click(group('Texture size in the grid').getByRole('radio', { name: 'Large' }))
     assert.equal(await width(), usual * 1.5)
+    const box = q => page.locator(q).evaluate(e => [e.clientWidth, e.clientHeight])
+    const [[side], [, high]] = [await box('.inspector'), await box('.stage-viewport')]
+    await click(group('Width of the right side').getByRole('radio', { name: 'Wide' }))
+    assert.ok((await box('.inspector'))[0] > side + 40)
+    await click(group('Width of the right side').getByRole('radio', { name: 'Medium' }))
+    await click(group('Size of the comparison').getByRole('radio', { name: 'Small' }))
+    assert.ok((await box('.stage-viewport'))[1] < high - 20)
     assert.equal(await page.getByLabel('Your colour').isVisible(), false)
     await click(look(page, 'Own colour'))
     await page.getByLabel('Your colour').fill('#ffee00')
@@ -755,7 +1093,7 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
       const { scrollHeight, clientHeight } = document.querySelector('.inspector')
       return { preview, scrolls: scrollHeight > clientHeight }
     })
-    assert.ok(seen.preview >= 500 && !seen.scrolls, JSON.stringify(seen))
+    assert.ok(seen.preview >= 420 && !seen.scrolls, JSON.stringify(seen))
     const boxes = () => page.locator('.tile').evaluateAll(list => list.map(e => { const { left, top, right, bottom } = e.getBoundingClientRect(); return { left, top, right, bottom } }))
     for (const width of [1440, 1000]) {
       await page.setViewportSize({ width, height: 900 })
@@ -776,8 +1114,11 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
     for (const width of [1440, 1000, 390]) {
       await page.setViewportSize({ width, height: 800 })
       await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
-      const [scrolls, ...sliders] = await page.evaluate(() => [document.documentElement.scrollWidth > innerWidth, ...[...document.querySelectorAll('.look-slider input')].map(e => e.clientWidth)])
-      assert.ok(!scrolls && sliders.every(w => w >= 60), `${width}: ${[scrolls, ...sliders]}`)
+      for (const [open, count] of [['New filter', 2], ['Cancel', 8]]) {
+        const [scrolls, ...sliders] = await page.evaluate(() => [document.documentElement.scrollWidth > innerWidth, ...[...document.querySelectorAll('.look-slider input')].map(e => e.clientWidth).filter(w => w)])
+        assert.ok(!scrolls && sliders.length === count && sliders.every(w => w >= 60), `${width}: ${[scrolls, ...sliders]}`)
+        await click(page.getByRole('button', { name: open, exact: true }))
+      }
     }
   })
 

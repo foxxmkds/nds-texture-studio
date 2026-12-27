@@ -5,7 +5,7 @@ import path from 'node:path'
 import vm from 'node:vm'
 import { backdrop, contrast, pageFor, readValues, settings, storageKey } from '../src/settings.ts'
 
-const start = { colours: 'asphalt', backdrop: 'match', backdropColour: '#6d5a80', size: 'medium' }
+const start = { colours: 'asphalt', backdrop: 'match', backdropColour: '#6d5a80', size: 'medium', preview: 'medium', side: 'medium' }
 const stored = values => JSON.stringify({ values, page: pageFor({ ...start, ...values }) })
 
 test('settings that are missing, damaged or unknown are as they start', () => {
@@ -52,7 +52,7 @@ test('early.js puts the stored settings on the page, and survives nonsense', () 
     return { dataset, style }
   }
   const { dataset, style } = run(stored({ colours: 'blue', backdrop: 'own', backdropColour: '#ffffff' }))
-  assert.deepEqual(dataset, { colours: 'blue', backdrop: 'own', size: 'medium' })
+  assert.deepEqual(dataset, { colours: 'blue', backdrop: 'own', size: 'medium', preview: 'medium', side: 'medium' })
   assert.equal(style['--tarmac-ink'], '#000000')
   for (const text of [null, '', '{', 'null', '{"page":null}', '{"page":{}}']) assert.deepEqual(run(text), { dataset: {}, style: {} })
   vm.runInNewContext(code, {})

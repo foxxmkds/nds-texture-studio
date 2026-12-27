@@ -19,6 +19,8 @@ export const settings: Setting[] = [
     colour: { choice: 'own', label: 'Your colour', start: '#6d5a80' },
   },
   { id: 'size', name: 'Texture size in the grid', choices: [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']], start: 'medium' },
+  { id: 'preview', name: 'Size of the comparison', choices: [['small', 'Small'], ['medium', 'Medium'], ['large', 'Large']], start: 'medium' },
+  { id: 'side', name: 'Width of the right side', choices: [['narrow', 'Narrow'], ['medium', 'Medium'], ['wide', 'Wide']], start: 'medium' },
 ]
 
 export const storageKey = 'nds-texture-studio'

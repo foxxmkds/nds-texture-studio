@@ -35,6 +35,9 @@
   --kerb: #d1232a;
   --marker: #ffc91f;
   --marker-ink: #16202b;
+  /* How large the comparison is. src/settings.ts lets the visitor choose. */
+  --preview: 1;
+  --side: clamp(330px, 36vw, 760px);
   --signs: "DIN Alternate", Bahnschrift, "DIN Next", "Avenir Next Condensed", "Roboto Condensed", "Ubuntu Condensed", "Avenir Next", "Segoe UI", sans-serif;
   --text: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", Ubuntu, Cantarell, system-ui, sans-serif;
 }
@@ -110,6 +113,22 @@
   --checker: #d3d6d9;
   --tarmac-ink: #16202b;
   --selection: #16202b;
+}
+
+:root[data-preview="small"] {
+  --preview: 0.7;
+}
+
+:root[data-preview="large"] {
+  --preview: 1.35;
+}
+
+:root[data-side="narrow"] {
+  --side: clamp(300px, 28vw, 560px);
+}
+
+:root[data-side="wide"] {
+  --side: clamp(380px, 46vw, 1000px);
 }
 
 *,
@@ -311,8 +330,13 @@ a:hover {
 }
 
 .game-header {
-  padding-left: 20px;
-  border-left: 2px solid rgb(255 255 255 / 0.4);
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin: 0 8px 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
 }
 
 .game-title {
@@ -707,6 +731,7 @@ body.is-reading .file-button {
 /* Comparison */
 
 .inspector {
+  container: inspector / inline-size;
   display: flex;
   flex-direction: column;
   background: var(--paper);
@@ -714,7 +739,7 @@ body.is-reading .file-button {
 
 .stage-viewport {
   position: relative;
-  height: clamp(240px, 46dvh, 420px);
+  height: clamp(240px, 46dvh * var(--preview), 420px * var(--preview));
   overflow: hidden;
   background: var(--stage);
   cursor: ew-resize;
@@ -730,23 +755,40 @@ body.is-reading .file-button {
   height: 100%;
 }
 
+.stage {
+  position: relative;
+}
+
+/* What is on each side of the divider stands below it, at the ends of the slider. */
 .stage-tag {
+  font-family: var(--signs);
+  font-weight: 700;
+}
+
+.stage-tag-right {
+  max-width: 11em;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On the start page they are signs on the picture. */
+.is-start .stage-tag {
   position: absolute;
   top: 10px;
   padding: 3px 10px;
-  font-family: var(--signs);
-  font-weight: 700;
   color: #ffffff;
   background: var(--tag);
   border-radius: 4px;
   pointer-events: none;
 }
 
-.stage-tag-left {
+.is-start .stage-tag-left {
   left: 12px;
 }
 
-.stage-tag-right {
+.is-start .stage-tag-right {
   right: 12px;
 }
 
@@ -769,11 +811,46 @@ body.is-reading .file-button {
   padding: 10px 16px;
 }
 
+body:not(.is-start) .stage-bar {
+  display: grid;
+  grid-template-columns: auto minmax(40%, 1fr) minmax(0, auto);
+  align-items: baseline;
+  gap: 0 12px;
+  padding: 6px 16px 12px;
+}
+
+/* With large text or little width, the name has a line of its own. */
+@container inspector (max-width: 18rem) {
+  body:not(.is-start) .stage-bar {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  body:not(.is-start) .stage-caption {
+    grid-row: 3;
+    grid-column: 1 / -1;
+  }
+
+  body:not(.is-start) .stage-tag-right {
+    justify-self: end;
+    max-width: 100%;
+  }
+}
+
+body:not(.is-start) .stage-slider-wrap {
+  grid-row: 1;
+  grid-column: 1 / -1;
+}
+
 .stage-caption {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0 12px;
+}
+
+body:not(.is-start) .stage-caption {
+  justify-content: center;
+  text-align: center;
 }
 
 .caption-name {
@@ -809,7 +886,9 @@ body.is-reading .file-button {
 
 /* Look and own image share one place, as tabs. */
 
+/* --room is 1 where the controls have space around them, and 0 where they stand close together. */
 .tools {
+  --room: 1;
   border-top: 1px solid var(--line);
 }
 
@@ -821,9 +900,9 @@ body.is-reading .file-button {
 }
 
 .tab {
-  min-height: 38px;
+  min-height: calc(38px + 6px * var(--room));
   margin-bottom: -1px;
-  padding: 6px 0 3px;
+  padding: calc(6px + 3px * var(--room)) 0 calc(3px + 2px * var(--room));
   font-family: var(--signs);
   font-size: 1.125rem;
   font-weight: 700;
@@ -845,12 +924,12 @@ body.is-reading .file-button {
 
 .look {
   container-type: inline-size;
-  padding: 8px 16px 10px;
+  padding: calc(8px + 6px * var(--room)) 16px calc(10px + 8px * var(--room));
 }
 
 .look-fields {
   display: grid;
-  gap: 6px;
+  gap: calc(6px + 8px * var(--room));
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -859,8 +938,9 @@ body.is-reading .file-button {
 
 .look-names {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(calc(3.6rem + 0.9rem * var(--room)), 1fr));
   gap: 6px;
+  font-size: calc(0.875rem + 0.125rem * var(--room));
 }
 
 .look-name {
@@ -868,7 +948,7 @@ body.is-reading .file-button {
   display: grid;
   justify-items: center;
   gap: 2px;
-  padding: 3px 2px 4px;
+  padding: calc(3px + 3px * var(--room)) 2px calc(4px + 2px * var(--room));
   line-height: 1.2;
   text-align: center;
   border: 2px solid transparent;
@@ -888,8 +968,43 @@ body.is-reading .file-button {
 
 .look-name canvas {
   width: 100%;
-  height: 40px;
+  height: calc(40px + 12px * var(--room));
   object-fit: contain;
+}
+
+.look-name span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The place for one more. */
+.look-new {
+  align-content: end;
+  color: var(--accent);
+  background: none;
+}
+
+.look-plus {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  margin-block: calc(6px * var(--room));
+  border: 2px dashed var(--line-strong);
+  border-radius: 6px;
+}
+
+.look-plus::before,
+.look-plus::after {
+  content: "";
+  position: absolute;
+  inset: 17px 10px;
+  background: currentcolor;
+}
+
+.look-plus::after {
+  rotate: 90deg;
 }
 
 .look-name:hover {
@@ -940,12 +1055,6 @@ body.is-reading .file-button {
   }
 }
 
-@container (max-width: 17rem) {
-  .look-names {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 .look-pack {
   display: flex;
   flex-wrap: wrap;
@@ -956,6 +1065,64 @@ body.is-reading .file-button {
 .look-pack .secondary-button {
   min-height: 32px;
   padding: 2px 12px;
+}
+
+/* An own filter. Name and value stand above each slider, so it is long enough to be moved with care. */
+.filter-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(6px + 6px * var(--room));
+}
+
+.filter-editor .look-sliders {
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: calc(2px + 4px * var(--room)) 24px;
+}
+
+.filter-editor .look-slider {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 10px;
+  line-height: 1.2;
+}
+
+.filter-editor .look-slider input {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  height: 22px;
+}
+
+.filter-name,
+.filter-colour {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+
+.filter-name input {
+  flex: 1 1 8em;
+  min-width: 0;
+  max-width: 20em;
+  min-height: 34px;
+  padding: 2px 8px;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+}
+
+.filter-colour input {
+  width: 52px;
+  height: 28px;
+  padding: 2px;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.filter-note {
+  font-weight: 600;
 }
 
 .look-note {
@@ -1153,6 +1320,8 @@ body.is-reading .file-button {
 }
 
 .action-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
   text-align: right;
 }
 
@@ -1214,16 +1383,18 @@ body.is-reading .file-button {
   border: 0;
   border-radius: 8px;
   overflow: auto;
+  overflow-wrap: anywhere;
 }
 
 .help::backdrop {
   background: rgb(0 0 0 / 0.6);
 }
 
-/* Every change shows on the page at once, so the page stays in sight. */
+/* Every change shows on the page at once, so what it changes stays in sight. */
 .settings {
   width: min(400px, 100% - 24px);
-  margin: 64px 12px auto auto;
+  max-height: min(800px, 100dvh - 80px);
+  margin: 64px auto auto 12px;
   padding: 16px 20px 20px;
   border: 1px solid var(--line-strong);
   box-shadow: 0 6px 30px rgb(0 0 0 / 0.45);
@@ -1254,6 +1425,13 @@ body.is-reading .file-button {
   margin: 16px 0 0;
   padding: 0;
   border: 0;
+}
+
+/* Where everything stands in one column, there is no right side. */
+@media (max-width: 899px) or (max-height: 480px) {
+  [data-setting="side"] {
+    display: none;
+  }
 }
 
 .setting legend {
@@ -1387,14 +1565,6 @@ body.is-reading .file-button {
     padding-inline: 8px;
   }
 
-  .game-header {
-    order: 3;
-    width: 100%;
-    padding: 0;
-    border: 0;
-    justify-content: space-between;
-  }
-
   .status-row {
     order: 4;
     width: 100%;
@@ -1433,7 +1603,7 @@ body.is-reading .file-button {
 
   body:not(.is-start) .workspace {
     display: grid;
-    grid-template: minmax(0, 1fr) / clamp(230px, 20vw, 300px) minmax(0, 1fr) clamp(330px, 36vw, 760px);
+    grid-template: minmax(0, 1fr) / clamp(230px, 20vw, 300px) minmax(0, 1fr) var(--side);
   }
 
   body:not(.is-start) .intro {
@@ -1476,15 +1646,53 @@ body.is-reading .file-button {
     position: absolute;
   }
 
-  .stage {
-    flex: 1 0 auto;
-    display: flex;
-    flex-direction: column;
+  /* The controls take what they need. The comparison gets the rest, but never more than a square texture can use. */
+  body:not(.is-start) .inspector {
+    container-type: size;
   }
 
-  .stage-viewport {
-    flex: 1 0 clamp(210px, 34dvh, 300px);
+  body:not(.is-start) .stage {
+    display: contents;
+  }
+
+  body:not(.is-start) .stage-viewport {
+    flex: 1 0 clamp(200px, 26dvh, 300px);
     height: auto;
+    max-height: 100cqw;
+  }
+
+  /* The controls scroll and the texture stays in sight, where there is room for both. */
+  @container inspector (min-height: 31rem) {
+    body:not(.is-start) .stage-viewport {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+    }
+  }
+
+  :root[data-preview="small"] body:not(.is-start) .stage-viewport {
+    flex-basis: clamp(140px, 18dvh, 210px);
+    max-height: max(140px, 62cqw);
+  }
+
+  :root[data-preview="large"] body:not(.is-start) .stage-viewport {
+    flex-basis: clamp(200px, 60cqh, 160cqw);
+    max-height: 160cqw;
+  }
+
+  :root[data-preview="large"] .tools {
+    --room: 0;
+  }
+
+  .stage-bar,
+  .tools {
+    flex: none;
+  }
+}
+
+@media (max-height: 760px) {
+  .tools {
+    --room: 0;
   }
 }
 
@@ -1616,6 +1824,10 @@ body.is-reading .file-button {
 
 /* Fonts on Windows and Linux can be much wider than on a Mac. */
 @media (min-width: 900px) and (max-height: 560px) {
+  .is-start .stage-tag-left {
+    left: 588px;
+  }
+
   .is-start .intro {
     top: 10px;
     left: 10px;
@@ -1639,6 +1851,12 @@ body.is-reading .file-button {
 
 /* Windows contrast themes remove backgrounds and shadows. */
 @media (forced-colors: active) {
+  .look-plus::before,
+  .look-plus::after {
+    forced-color-adjust: none;
+    background: ButtonText;
+  }
+
   .kerb,
   .row-own::before,
   .tile.is-own::after {
@@ -1687,7 +1905,7 @@ body.is-reading .file-button {
     outline: 8px double Highlight;
   }
 
-  .stage-tag,
+  .is-start .stage-tag,
   .alert-row,
   .dock {
     border: 1px solid CanvasText;

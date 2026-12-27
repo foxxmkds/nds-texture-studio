@@ -203,9 +203,9 @@ export class Stage {
     ctx.fillRect(0, 0, w, h)
     if (!this.origCanvas || !this.origWidth || !this.origHeight) return
 
-    const padX = this.cover ? 0 : 20
-    const padTop = this.cover ? 0 : 48
-    const padBottom = this.cover ? 0 : h < 320 ? 8 : 20
+    const padX = this.cover ? 0 : 16
+    const padTop = this.cover ? 0 : h < 320 ? 10 : 16
+    const padBottom = padTop
     const availW = Math.max(1, w - padX * 2)
     const availH = Math.max(1, h - padTop - padBottom)
     let scale = Math[this.cover ? 'max' : 'min'](availW / this.origWidth, availH / this.origHeight)

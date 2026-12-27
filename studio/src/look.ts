@@ -2,23 +2,49 @@ import type { Pixels } from './pack.ts'
 import { at } from './scale.ts'
 import type { Wrap } from './textures.ts'
 
-export type LookName = 'none' | 'sunny' | 'vivid' | 'evening'
-/** `strength` and `detail` go from 0 to 100. */
-export type Look = { name: LookName; strength: number; detail: number }
+export type BaseLook = 'none' | 'sunny' | 'vivid' | 'evening'
+/** A look the visitor made: changes on top of one of the others. src/filters.ts has the range of each value. */
+export type Filter = {
+  id: string
+  name: string
+  base: BaseLook
+  baseStrength: number
+  brightness: number
+  contrast: number
+  colour: number
+  warmth: number
+  /** In degrees. */
+  hue: number
+  /** How much of `tintColour` is in it. */
+  tint: number
+  tintColour: string
+  /** Where the two sliders of a look stand when the filter is picked. */
+  strength: number
+  detail: number
+}
+/** `strength` and `detail` go from 0 to 100. The `name` of an own filter is its id. */
+export type Look = { name: string; strength: number; detail: number; filter?: Filter }
 
-export const lookNames: Record<LookName, string> = { none: 'No filter', sunny: 'Sunny', vivid: 'Vivid', evening: 'Evening' }
+const lookNames: Record<BaseLook, string> = { none: 'No filter', sunny: 'Sunny', vivid: 'Vivid', evening: 'Evening' }
 /** Where the sliders stand when a look is picked. */
-export const starts: Record<LookName, Look> = {
+export const starts: Record<BaseLook, Look> = {
   none: { name: 'none', strength: 100, detail: 0 },
   sunny: { name: 'sunny', strength: 100, detail: 100 },
   vivid: { name: 'vivid', strength: 100, detail: 0 },
   evening: { name: 'evening', strength: 100, detail: 0 },
 }
 
+export const lookTitle = ({ name, filter }: Look) => filter?.name ?? lookNames[name as BaseLook]
+/** How a look begins when it is picked. */
+export const startOf = (filter: Filter): Look => ({ name: filter.id, strength: filter.strength, detail: filter.detail, filter })
 export const hasTint = ({ name, strength }: Look) => name !== 'none' && strength > 0
 export const isPlain = (look: Look) => !hasTint(look) && look.detail <= 0
+/** Both give the same picture. */
 export const sameLook = (a: Look, b: Look) =>
-  a.detail === b.detail && (hasTint(a) ? a.name === b.name && a.strength === b.strength : !hasTint(b))
+  a.detail === b.detail && (hasTint(a) ? identical(a, b) : !hasTint(b))
+/** Also the sliders stand in the same place. */
+export const identical = (a: Look, b: Look) =>
+  a.name === b.name && a.strength === b.strength && a.detail === b.detail && a.filter === b.filter
 
 const limit = (v: number, low: number, high: number) => (v < low ? low : v > high ? high : v)
 
@@ -30,11 +56,46 @@ function plant(r: number, g: number, b: number): number {
   return lead * limit((most - Math.min(r, g, b)) / Math.max(most, 0.001) * 2, 0, 1)
 }
 
+/** The changes of an own filter, for one pixel after the other. Black stays black, and a tint leaves white alone. */
+function adjuster({ brightness, contrast, colour, warmth, hue, tint: tinted, tintColour }: Filter): (rgb: number[]) => void {
+  const cos = Math.cos(hue * Math.PI / 180), sin = Math.sin(hue * Math.PI / 180)
+  // Turns the colours around grey and keeps their light, as hue-rotate() in CSS does.
+  const turn = [
+    [0.299 + cos * 0.701 - sin * 0.299, 0.587 - cos * 0.587 - sin * 0.587, 0.114 - cos * 0.114 + sin * 0.886],
+    [0.299 - cos * 0.299 + sin * 0.2884, 0.587 + cos * 0.413 + sin * 0.185, 0.114 - cos * 0.114 - sin * 0.4734],
+    [0.299 - cos * 0.299 - sin * 0.701, 0.587 - cos * 0.587 + sin * 0.587, 0.114 + cos * 0.886 + sin * 0.114],
+  ]
+  const rich = 1 + colour / 100
+  const warm = [1 + warmth * 0.0025, 1 + warmth * 0.0004, 1 - warmth * 0.0025]
+  const power = 2 ** (-brightness / 100)
+  const steep = 1 + contrast * (contrast > 0 ? 0.01 : 0.008)
+  const ink = [1, 3, 5].map(i => parseInt(tintColour.slice(i, i + 2), 16) / 255)
+  return rgb => {
+    const [r, g, b] = rgb
+    if (hue) for (let c = 0; c < 3; c++) rgb[c] = turn[c][0] * r + turn[c][1] * g + turn[c][2] * b
+    const grey = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
+    for (let c = 0; c < 3; c++) {
+      let v = limit((grey + (rgb[c] - grey) * rich) * warm[c], 0, 1)
+      if (brightness) v **= power
+      rgb[c] = limit(0.5 + (v - 0.5) * steep, 0, 1)
+    }
+    if (!tinted) return
+    const light = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]
+    for (let c = 0; c < 3; c++) {
+      const full = light < 0.5 ? 2 * light * ink[c] : 1 - 2 * (1 - light) * (1 - ink[c])
+      rgb[c] += (full - rgb[c]) * tinted / 100
+    }
+  }
+}
+
 /** Changes the colours only, each pixel for itself. `plants` lets Sunny recolour grass and leaves. */
 export function tint(pixels: Pixels, look: Look, plants: boolean): Pixels {
   if (!hasTint(look)) return pixels
   const { width, height, data } = pixels
-  const { name } = look
+  const name = look.filter?.base ?? look.name
+  const part = (look.filter?.baseStrength ?? 100) / 100
+  const adjust = look.filter && adjuster(look.filter)
+  const rgb = [0, 0, 0]
   const amount = look.strength / 100
   const out = new Uint8Array(data.length)
   const lift = Float64Array.from({ length: 256 }, (_, v) => (v / 255) ** 0.86)
@@ -42,7 +103,7 @@ export function tint(pixels: Pixels, look: Look, plants: boolean): Pixels {
   for (let i = 0; i < data.length; i += 4) {
     const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255
     const light = 0.299 * r + 0.587 * g + 0.114 * b
-    let nr, ng, nb
+    let nr = r, ng = g, nb = b
     if (name === 'sunny') {
       nr = lift[data[i]] * 1.105
       ng = lift[data[i + 1]] * 1.063
@@ -58,10 +119,17 @@ export function tint(pixels: Pixels, look: Look, plants: boolean): Pixels {
       nr = strong(light + (r - light) * 1.35)
       ng = strong(light + (g - light) * 1.35)
       nb = strong(light + (b - light) * 1.35)
-    } else {
+    } else if (name === 'evening') {
       nr = r * 0.9328 + 0.055 * (1 - light) + 0.1 * light
       ng = g * 0.704 + 0.01925 * (1 - light) + 0.05 * light
       nb = b * 0.6864 + 0.055 * (1 - light) - 0.03 * light
+    }
+    if (adjust) {
+      rgb[0] = r + (limit(nr, 0, 1) - r) * part
+      rgb[1] = g + (limit(ng, 0, 1) - g) * part
+      rgb[2] = b + (limit(nb, 0, 1) - b) * part
+      adjust(rgb)
+      ;[nr, ng, nb] = rgb
     }
     out[i] = Math.round(255 * (r + (limit(nr, 0, 1) - r) * amount))
     out[i + 1] = Math.round(255 * (g + (limit(ng, 0, 1) - g) * amount))

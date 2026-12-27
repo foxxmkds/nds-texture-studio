@@ -15,7 +15,8 @@ const mmpxDirs = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const
 const mmpxSlopes = [[0, 1], [0, -1], [-1, 0], [1, 0]] as const
 const slot = (i: number, j: number) => (j > 0 ? 2 : 0) + (i > 0 ? 1 : 0)
 
-function at(i: number, n: number, mode: Wrap): number {
+/** The place of pixel `i` in a row of `n` that goes on past its ends as the game tiles it. */
+export function at(i: number, n: number, mode: Wrap): number {
   if (mode === 'repeat') return ((i % n) + n) % n
   if (mode === 'clamp') return i < 0 ? 0 : i >= n ? n - 1 : i
   const p = 2 * n

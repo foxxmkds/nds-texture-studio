@@ -27,7 +27,7 @@ Choose your `.nds` file, look through the game's 3D textures, and save a pack wi
 
 ![The finished pack: a button that saves the ZIP and the steps for loading it in the emulator](docs/images/ready.webp)
 
-**Settings** at the top changes the colours of the page, the colour behind the textures and their size.
+**Settings** at the top changes the colours of the page, the colour behind the textures and their size. Your browser remembers this, and it has no effect on the pack.
 
 *The pictures on this page show test textures drawn for this project, not textures from a game.*
 

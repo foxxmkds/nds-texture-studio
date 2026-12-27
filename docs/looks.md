@@ -2,7 +2,7 @@
 
 Upscaling makes textures sharper, but keeps the colours of the game. A look changes the colours of the whole pack as well. You find it below the comparison, once a game is open.
 
-![A tree and a road without a filter, and with the looks Sunny, Vivid and Evening](images/looks.webp)
+![A tree, a wall, grass and a road without a filter, and with the looks Sunny, Vivid and Evening](images/looks.webp)
 
 *Test textures drawn for this project.*
 

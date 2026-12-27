@@ -40,7 +40,7 @@ The image must be **2, 4, 8, 16 or 32 times** as wide and as high as the origina
 
 ### Many images at once
 
-Press **Add PNGs or a pack**, or drop several files, a folder or a ZIP on the page. The page finds the right texture by the file name:
+Open **Your own image** below the comparison and press **Add PNGs or a pack**. You can also drop several files, a folder or a ZIP on the page. The page finds the right texture by the file name:
 
 1. Files saved from this page always fit, such as `64x64-0b9f….png`. The long code in the name is the fingerprint of one single texture. Additions like `(1)` are fine.
 2. Otherwise the game's own name works, such as `road.png` for the texture `road`, if only one texture has that name.

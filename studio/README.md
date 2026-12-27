@@ -19,16 +19,24 @@ Install the test browsers once with `npx playwright-core install firefox webkit`
 | `src/textures.ts` | Textures, palettes and tiling |
 | `src/mkds.ts` | What is special about Mario Kart DS |
 | `src/scale.ts` | Preparing a texture for the model, transparency |
+| `src/look.ts`, `src/look-panel.ts` | Looks: colours, detail and grain, and the panel to pick them |
 | `src/pack.ts` | PNG files, texture keys and the ZIP |
 | `src/worker.ts` | Reading and scaling, away from the page |
 | `src/engine.ts` | Loading the model, the three workers, time estimates |
 | `src/own.ts` | The visitor's own images: finding their texture, checking the size |
 | `src/app.ts` | The page: state, dropping files, making and saving a pack |
+| `src/settings.ts`, `src/settings-window.ts` | The settings, and the window built from them |
+| `src/arrange.ts` | Where each texture goes on the sheet |
 | `src/rail.ts`, `src/sheet.ts`, `src/stage.ts` | The course list, the sheet of textures, the comparison view |
 | `src/demo.ts` | The picture on the start page, drawn by code |
+| `public/early.js` | Puts the stored settings in place before the page is drawn |
 | `public/licenses.txt` | Licences of the models and libraries, linked from Help |
 
 The page must load everything before it says Ready and make no request afterwards. Its Content-Security-Policy allows workers only from blobs, because those inherit the policy and a normal worker file on GitHub Pages does not. The browser tests check both.
+
+A new setting needs one entry in `settings` in `src/settings.ts`. It then has its field in the window, is stored, and sets `data-<id>` on the page for `style.css` or `app.ts` to use.
+
+Looks run on the finished 4× pixels. The page keeps upscaled textures without their look, so another look never needs the model again. The filters only use whole numbers where they read neighbouring pixels, so a repeating texture gives the same result wherever it starts. A test checks that.
 
 The runtime is compiled once per model and shared by its workers. With one copy per worker, Firefox needed over 200 MB more. With one copy for both models, Chrome briefly needed 500 MB more.
 

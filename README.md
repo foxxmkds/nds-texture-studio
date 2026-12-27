@@ -10,6 +10,7 @@ Choose your `.nds` file, look through the game's 3D textures, and save a pack wi
 
 - **Nothing to install.** It is a web page. Reading the game and enlarging the textures both happen in your browser.
 - **Nothing is uploaded.** Once the page says Ready, you can turn off your internet and everything still works.
+- **Other colours, if you like.** Give the whole pack a look, such as Sunny or Evening, or keep the colours of the game.
 - **Your own artwork.** Drop a PNG on a texture, or add a whole folder at once.
 - **Your game file stays as it is.** The emulator swaps the textures while you play. Saves, physics and timing don't change.
 
@@ -18,12 +19,15 @@ Choose your `.nds` file, look through the game's 3D textures, and save a pack wi
 1. Open the [page](https://foxxmkds.github.io/nds-texture-studio/) in Chrome, Edge, Firefox or Safari on a computer.
 2. Choose your `.nds` file, or drop it anywhere on the page.
 3. In Mario Kart DS, open a cup and tick the courses you want. Karts, items and effects are already ticked, and so is Mario Circuit in the Star Cup. Untick what you don't want. For other games, all textures are ticked.
-4. Choose **Best quality** or **Fast**, then press **Create texture pack**. For one course with all karts and items, Best quality takes about 1½ minutes on a fast computer (Apple M4 Max) and Fast about 30 seconds. Keep the window in front while it works.
-5. Save the ZIP, unzip it, and [load it in the emulator](docs/load-a-pack.md).
+4. If you want other colours, pick a [look](docs/looks.md) below the comparison.
+5. Choose **Best quality** or **Fast**, then press **Create texture pack**. For one course with all karts and items, Best quality takes about 1½ minutes on a fast computer (Apple M4 Max) and Fast about 30 seconds. Keep the window in front while it works.
+6. Save the ZIP, unzip it, and [load it in the emulator](docs/load-a-pack.md).
 
 ![The page with a game open: courses on the left, textures in the middle, a comparison of one texture on the right](docs/images/textures.webp)
 
 ![The finished pack: a button that saves the ZIP and the steps for loading it in the emulator](docs/images/ready.webp)
+
+**Settings** at the top changes the colours of the page, the colour behind the textures and their size.
 
 *The pictures on this page show test textures drawn for this project, not textures from a game.*
 
@@ -32,6 +36,7 @@ Choose your `.nds` file, look through the game's 3D textures, and save a pack wi
 | Guide | What it covers |
 | --- | --- |
 | [Load a pack](docs/load-a-pack.md) | Getting the emulator, choosing the folder, what to do if nothing changes |
+| [Looks](docs/looks.md) | Changing the colours of a pack, adding detail, trying several looks |
 | [Custom textures](docs/custom-textures.md) | Painting over a texture, sizes, file names, transparency, sharing your work |
 | [Supported games](docs/supported-games.md) | What works, what doesn't, and how to report another game |
 | [Command line tools](docs/command-line.md) | Building packs with scripts, and from textures captured in the emulator |
@@ -62,7 +67,7 @@ Other games may work if they use Nintendo's own 3D file format, but we haven't t
 
 ## How it works
 
-The page reads the file system inside the ROM, unpacks its archives and finds the textures of the 3D models, animations and particle effects. Each one is decoded exactly as the console would show it. A small AI model then enlarges it four times. Edges of cut-out textures stay hard, and textures that repeat still fit together at the seams.
+The page reads the file system inside the ROM, unpacks its archives and finds the textures of the 3D models, animations and particle effects. Each one is decoded exactly as the console would show it. A small AI model then enlarges it four times. Edges of cut-out textures stay hard, and textures that repeat still fit together at the seams. If you picked a look, it is applied last.
 
 DeSmuME WiDeScreen recognises a texture by the SHA-256 of its original pixels. That fingerprint is the file name of the replacement, so the page has to match the emulator to the last pixel. For Mario Kart DS this was checked against 54 races recorded in the emulator.
 

@@ -10,19 +10,19 @@ You can replace any texture that [NDS Texture Studio](https://foxxmkds.github.io
 
 This is the easiest way to begin, because size, layout and file name are already right.
 
-1. Open your game on the page and find the texture. Click it to see it large.
-2. Select **Save 4× PNG**. You get the enlarged version. (**Save original PNG** gives you the small one from the game. The page doesn't take it back in that size: enlarge it first, see [Size](#size).)
+1. Open your game on the page and find the texture. Click it to see it large, then open **Your own image** below it.
+2. Select **Save 4× PNG**. You get the enlarged version, with its [look](looks.md) if you picked one. (**Save original PNG** gives you the small one from the game. The page doesn't take it back in that size: enlarge it first, see [Size](#size).)
 3. Paint over it in your image editor and save it as a PNG again. In some editors, such as GIMP, this is called **Export**, because **Save** makes a file that only the editor can read. **Keep the file name and the image size.**
 4. Drop the file anywhere on the page. The name says where it belongs.
 5. Press **Create texture pack**, save it, and [load it in the emulator](load-a-pack.md).
 
-Your images have a yellow mark. They always go into the pack, also when their course isn't ticked. To see or remove them, open **Your images** at the top of the list.
+Your images have a yellow mark, and a look never changes them. They always go into the pack, also when their course isn't ticked. To see or remove them, open **Your images** at the top of the list.
 
 If you only want your own images in the pack, untick everything else.
 
 ## Use an image you already have
 
-Select the texture and press **Choose a PNG**. The name of the file doesn't matter then.
+Select the texture, open **Your own image** and press **Choose a PNG**. The name of the file doesn't matter then.
 
 You can also drop the PNG on the texture. But if the file was saved from this page, its name says where it belongs, and the page follows the name. To use such a file for another texture, press **Choose a PNG**.
 

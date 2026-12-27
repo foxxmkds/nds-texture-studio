@@ -229,12 +229,19 @@ export class Scaler {
     const own = new Map(options.own)
     // Largest first: the last few then finish close together.
     const items = [...textures].sort((a, b) => this.cost(b) - this.cost(a))
-    const waiting = new Set(items.filter(t => !own.has(t.key) && !options.ready?.(t.key)))
+    // Held from the start: while the pack is made, new textures can push them out of the visitor's memory.
+    const found = new Map<string, Uint8Array<ArrayBuffer>>()
+    for (const { key } of items) {
+      const png = own.has(key) ? undefined : options.ready?.(key)
+      if (png) found.set(key, png)
+    }
+    const waiting = new Set(items.filter(t => !own.has(t.key) && !found.has(t.key)))
     return writePack(items, async (texture, signal) => {
       const mine = own.get(texture.key)
       if (mine) return mine.png
-      const png = options.ready?.(texture.key) ?? await this.scale(texture, { signal })
+      const png = found.get(texture.key) ?? options.ready?.(texture.key) ?? await this.scale(texture, { signal })
       waiting.delete(texture)
+      found.delete(texture.key)
       options.made?.(texture, png)
       const dress = options.dress?.(texture)
       return dress ? this.dress(texture, png, dress, { signal }) : png

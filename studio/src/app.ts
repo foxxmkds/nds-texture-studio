@@ -474,7 +474,8 @@ async function showFinished(texture: RomTexture, by: Scaler): Promise<boolean> {
     if (!plain) return false
     const look = lookOf(texture)
     const png = await finish(texture, plain, by)
-    if (texture !== current || own.has(texture.key) || made.get(texture.key) !== plain) return false
+    // A pack may have made the same texture again in the meantime. Only another model makes this one wrong.
+    if (texture !== current || own.has(texture.key) || by !== scaler || !made.has(texture.key)) return false
     return await stage.setUpscaled(png, hasTint(look) ? `4×, ${lookNames[look.name]}` : '4×')
   } finally {
     finishing = false

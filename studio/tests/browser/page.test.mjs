@@ -495,6 +495,75 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
     assert.equal(await look(page, 'No filter').isChecked(), true)
   })
 
+  await run('uses every texture it still has when they do not all fit into memory', async t => {
+    const { page } = await visit(t)
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    await click(page.getByRole('button', { name: 'Select all' }))
+    // Every finished texture gets so much padding that only half of them fit into the 64 MB.
+    const total = Number((await page.locator('#action-summary').innerText()).match(/^\d+/)[0])
+    const half = Math.floor(total / 2)
+    await page.evaluate(size => {
+      window.scaled = 0
+      const post = Worker.prototype.postMessage
+      Worker.prototype.postMessage = function (message, ...rest) { if (message.scale) window.scaled++; return post.call(this, message, ...rest) }
+      const { get } = Object.getOwnPropertyDescriptor(MessageEvent.prototype, 'data')
+      const padded = new WeakMap()
+      Object.defineProperty(MessageEvent.prototype, 'data', { get() {
+        const data = get.call(this)
+        if (!(data?.value?.png instanceof Uint8Array)) return data
+        if (!padded.has(this)) {
+          const png = new Uint8Array(size)
+          png.set(data.value.png)
+          padded.set(this, { value: { ...data.value, png } })
+        }
+        return padded.get(this)
+      } })
+    }, Math.floor((64 << 20) / (half + 0.5)))
+    await click(page.getByRole('radio', { name: 'Fast' })) // Forgets the one that is there already.
+    await tag(page, '4×')
+    await click(create(page))
+    await page.getByRole('link', { name: /^Save texture pack/ }).waitFor()
+    assert.equal(await page.evaluate(() => window.scaled), total)
+    await page.evaluate(() => { window.scaled = 0 })
+    await click(page.getByRole('button', { name: 'Make another pack' }))
+    await click(create(page))
+    await page.getByRole('link', { name: /^Save texture pack/ }).waitFor()
+    assert.equal(await page.evaluate(() => window.scaled), total - half)
+  })
+
+  await run('finishes the comparison when a pack works on the same texture', async t => {
+    const { page } = await visit(t)
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    await click(look(page, 'Sunny'))
+    await tag(page, '4×, Sunny')
+    // The look of the comparison takes so long that the pack replaces the texture in the meantime.
+    await page.evaluate(() => {
+      const post = Worker.prototype.postMessage
+      let first = true
+      Worker.prototype.postMessage = function (message, ...rest) {
+        if (!message.dress || !first) return post.call(this, message, ...rest)
+        first = false
+        setTimeout(() => post.call(this, message, ...rest), 1500)
+      }
+      document.querySelector('[name=model][value=fast]').click()
+      const wait = setInterval(() => {
+        const button = document.querySelector('#create-pack')
+        if (button.disabled) return
+        clearInterval(wait)
+        button.click()
+      }, 1)
+    })
+    await save(page)
+    await tag(page, '4×, Sunny')
+    assert.equal(await page.locator('.stage-tag-right').innerText(), '4×, Sunny')
+  })
+
   await run('shows the last position of a slider on the right texture', async t => {
     const { page } = await visit(t)
     await ready(page)

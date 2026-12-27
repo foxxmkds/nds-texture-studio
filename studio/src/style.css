@@ -1332,6 +1332,27 @@ body.is-reading .file-button {
 }
 
 @media (max-width: 560px) {
+  /* Name and buttons fit in one line from 360 pixels on. */
+  .site-header {
+    column-gap: 10px;
+  }
+
+  .brand {
+    gap: 8px;
+  }
+
+  .brand-name {
+    font-size: 1.125rem;
+  }
+
+  .header-buttons {
+    gap: 6px;
+  }
+
+  .header-buttons .sign-button {
+    padding-inline: 8px;
+  }
+
   .game-header {
     order: 3;
     width: 100%;

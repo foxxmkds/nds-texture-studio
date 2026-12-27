@@ -70,6 +70,7 @@ const addManyBtn = byId<HTMLButtonElement>('add-many')
 const removeAllOwnBtn = byId<HTMLButtonElement>('remove-all-own')
 const helpEl = byId<HTMLDialogElement>('help')
 const settingsEl = byId<HTMLDialogElement>('settings')
+const wholePackEl = byId<HTMLDialogElement>('whole-pack')
 const alertRowEl = byId<HTMLElement>('alert-row')
 const dropHintEl = byId<HTMLElement>('drop-hint')
 const railTitleEl = byId<HTMLElement>('rail-title')
@@ -123,6 +124,8 @@ let readingOwn: Promise<void> | null = null
 let openingDrops = 0
 /** Own images that are not in a saved pack yet. */
 let ownUnsaved = false
+/** Looks were changed after the last saved pack. */
+let looksUnsaved = false
 /** The finished pack with own images that waits to be saved. */
 let resultHasOwn = false
 /** Something was changed since the finished pack was made. */
@@ -137,11 +140,15 @@ let unsaved = false
 let failedPreview: RomTexture | null = null
 let alertAbout: 'file' | 'preview' | 'pack' = 'file'
 /** The look of the pack, and textures that have one of their own. */
+/** The look of every texture that has none of its own in `looks`. */
 let packLook: Look = starts.none
 const looks = new Map<string, Look>()
+/** What each change of the whole pack replaced, the latest one last. */
+const replaced: { pack: Look; looks: ReadonlyMap<string, Look> }[] = []
 /** The current texture with its look, as the stage shows it. */
 let dressed: { plain: Uint8Array<ArrayBuffer>; look: Look; png: Uint8Array<ArrayBuffer> } | null = null
 let tintTimer = 0
+let tintKey = ''
 /** Textures scaled with the current model, without a look. The oldest ones leave when they take too much memory. */
 const made = new Map<string, Uint8Array<ArrayBuffer>>()
 let madeBytes = 0
@@ -173,15 +180,30 @@ const sheet = new Sheet(byId<HTMLElement>('tiles'), {
 })
 
 const lookPanel = new LookPanel(lookEl, {
-  change: look => changeLook(() => {
-    if (current && looks.has(current.key)) looks.set(current.key, look)
-    else packLook = look
-  }),
-  scope: one => changeLook(() => {
-    if (!current) return
-    if (one) looks.set(current.key, packLook)
-    else looks.delete(current.key)
-  }),
+  start: name => (name === packLook.name ? packLook : starts[name]),
+  change: changeLook,
+  usePack() {
+    if (packing || !current) return
+    const look = lookOf(current)
+    const others = [...looks].filter(([key, other]) => key !== current!.key && !own.has(key) && !sameLook(other, look)).length
+    if (!others) return changePack(false)
+    const name = lookNames[look.name]
+    byId('whole-pack-heading').textContent = `Use ${name} for the whole pack?`
+    byId('whole-pack-text').textContent = others === 1
+      ? `You gave 1 other texture a look of its own. Should it change to ${name} as well?`
+      : `You gave ${others} other textures a look of their own. Should they change to ${name} as well?`
+    byId('keep-looks').textContent = others === 1 ? 'No, keep its look' : 'No, keep their looks'
+    byId('replace-looks').textContent = others === 1 ? 'Yes, change it too' : 'Yes, change them too'
+    wholePackEl.showModal()
+  },
+  undoPack() {
+    const last = packing ? undefined : replaced.pop()
+    if (!last) return
+    packLook = last.pack
+    // What was picked since then stays.
+    for (const [key, look] of last.looks) if (!looks.has(key)) looks.set(key, look)
+    packChanged('The change to the whole pack is undone.')
+  },
 })
 
 const lookOf = ({ key }: RomTexture) => looks.get(key) ?? packLook
@@ -192,29 +214,62 @@ const dressOf = (texture: RomTexture): Dress | undefined => {
   return isPlain(look) ? undefined : { look, plants: hasPlants(texture) }
 }
 
-function changeLook(act: () => void) {
+/** Picking a look or moving a slider only ever changes the texture in the comparison. */
+function changeLook(look: Look) {
   if (packing || !current) return
+  const { key } = current
   const before = lookOf(current)
-  act()
+  if (sameLook(look, packLook)) looks.delete(key)
+  else looks.set(key, look)
   updateLook()
-  const now = lookOf(current)
-  if (sameLook(before, now)) return
-  selectionChanged()
-  if (!previewAbort) void scaleCurrent() // Otherwise it is being upscaled and gets its look afterwards.
+  if (sameLook(before, look)) return
+  lookChanged()
   // The sheet shows colours only. Many small steps of a slider become one.
   clearTimeout(tintTimer)
-  const { key } = current
-  const one = looks.has(key) || !sameLook(packLook, now)
-  tintTimer = window.setTimeout(() => (one ? sheet.refresh(key) : sheet.refreshScaled()), before.name === now.name ? 120 : 0)
+  if (tintKey && tintKey !== key) sheet.refresh(tintKey)
+  tintKey = key
+  tintTimer = window.setTimeout(() => {
+    tintKey = ''
+    sheet.refresh(key)
+  }, before.name === look.name ? 120 : 0)
 }
+
+function lookChanged() {
+  looksUnsaved = true
+  selectionChanged()
+  guardLeaving()
+  if (!previewAbort) void scaleCurrent() // Otherwise it is being upscaled and gets its look afterwards.
+}
+
+/** Gives the whole pack the look of the current texture. Other textures keep a look of their own, unless `all` of them change. */
+function changePack(all: boolean) {
+  if (packing || !current) return
+  const { key } = current
+  const look = lookOf(current)
+  const gone = new Map(all ? looks : [...looks].filter(([k]) => k === key))
+  replaced.push({ pack: packLook, looks: gone })
+  for (const k of gone.keys()) looks.delete(k)
+  packLook = look
+  packChanged(`${lookNames[look.name]} is now on the whole pack.`)
+}
+
+function packChanged(message: string) {
+  updateLook()
+  lookChanged()
+  sheet.refreshScaled()
+  note = message
+  announce(message)
+  updateActionBar()
+}
+
+const withOwnLook = (list: RomTexture[]) => list.filter(t => looks.has(t.key) && !own.has(t.key) && !sameLook(looks.get(t.key)!, packLook)).length
 
 function updateLook() {
   if (!current) return
   const mine = own.has(current.key)
-  const one = looks.has(current.key)
   const look = lookOf(current)
-  lookPanel.show({ texture: current, look, plants: hasPlants(current), one, mine, disabled: packing })
-  captionLook.hidden = !one || mine
+  lookPanel.show({ texture: current, look, plants: hasPlants(current), asPack: sameLook(look, packLook), canUndo: replaced.length > 0, mine, disabled: packing })
+  captionLook.hidden = !looks.has(current.key) || mine
 }
 
 function showTab(tab: HTMLButtonElement) {
@@ -262,7 +317,7 @@ function beforeUnload(e: BeforeUnloadEvent) {
 
 /** Asks before the page is left while something would be lost: a running pack, an unsaved pack, own images. */
 function guardLeaving() {
-  if (packing || unsaved || ownUnsaved) window.addEventListener('beforeunload', beforeUnload)
+  if (packing || unsaved || ownUnsaved || (looksUnsaved && looks.size)) window.addEventListener('beforeunload', beforeUnload)
   else window.removeEventListener('beforeunload', beforeUnload)
 }
 
@@ -282,7 +337,7 @@ function clearFileAlert() {
 }
 
 /** While Help or Settings is open, nothing outside it can be read or heard. */
-const openDialog = () => [helpEl, settingsEl].find(dialog => dialog.open)
+const openDialog = () => [helpEl, settingsEl, wholePackEl].find(dialog => dialog.open)
 const dialogStatus = (dialog: HTMLDialogElement) => dialog.querySelector<HTMLElement>('.help-status')!
 function tellDialog(message: string) {
   const dialog = openDialog()
@@ -338,6 +393,10 @@ function updateActionBar() {
   const toScale = selection.filter(t => !own.has(t.key) && !made.has(t.key))
   const parts = [plural(selection.length, 'texture')]
   if (own.size) parts.push(`${own.size} of them yours`)
+  if (hasTint(packLook)) parts.push(lookNames[packLook.name])
+  else if (packLook.detail) parts.push('more detail')
+  const special = withOwnLook(selection)
+  if (special) parts.push(`${special} with ${special === 1 ? 'its' : 'their'} own look`)
   const est = toScale.length ? scaler?.estimate(toScale) : undefined
   if (est !== undefined) parts.push(formatTime(est))
   actionSummaryEl.textContent = parts.join(', ')
@@ -580,8 +639,14 @@ function applyGame(loaded: Game) {
   outdateResult()
   note = ''
   forgetMade()
-  packLook = starts.none
-  looks.clear()
+  wholePackEl.close()
+  // The same game again keeps its looks. Another one starts without.
+  if (!game || game.code !== loaded.code || game.title !== loaded.title) {
+    packLook = starts.none
+    looks.clear()
+    replaced.length = 0
+    looksUnsaved = false
+  }
   // A key is the fingerprint of the original, so an own image still fits when the new game has that texture.
   const keys = new Set(loaded.textures.map(t => t.key))
   const lost = [...own.keys()].filter(key => !keys.has(key))
@@ -868,7 +933,7 @@ async function startPack() {
   if (own.size) chosenGroups.push(own.size === 1 ? '1 image of yours' : `${own.size} images of yours`)
   const toScale = selection.filter(t => !own.has(t.key) && !made.has(t.key))
   const look = packLook
-  const special = selection.filter(t => looks.has(t.key) && !own.has(t.key) && !sameLook(looks.get(t.key)!, look)).length
+  const special = withOwnLook(selection)
   sheet.setWaiting(new Set(toScale.map(t => t.key)))
   const packGame = game
   const packChoice = choice
@@ -1089,6 +1154,14 @@ for (const tab of [lookTab, ownTab]) {
   })
 }
 
+for (const [id, all] of [['keep-looks', false], ['replace-looks', true]] as const) {
+  byId<HTMLButtonElement>(id).addEventListener('click', () => {
+    wholePackEl.close()
+    changePack(all)
+  })
+}
+byId<HTMLButtonElement>('cancel-whole-pack').addEventListener('click', () => wholePackEl.close())
+
 for (const dialog of [helpEl, settingsEl]) {
   byId<HTMLButtonElement>(`open-${dialog.id}`).addEventListener('click', () => dialog.showModal())
   byId<HTMLButtonElement>(`close-${dialog.id}`).addEventListener('click', () => dialog.close())
@@ -1162,6 +1235,7 @@ savePackLink.addEventListener('click', () => {
     updateActionBar()
   }
   if (resultHasOwn) ownUnsaved = false
+  if (!resultOld) looksUnsaved = false
   guardLeaving()
 })
 

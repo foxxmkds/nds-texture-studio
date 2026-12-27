@@ -427,6 +427,7 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
     }
   }
   const look = (page, name) => page.getByRole('radio', { name, exact: true })
+  const wholePack = page => page.getByRole('button', { name: 'Use for whole pack' })
   const tag = (page, text) => page.locator('.stage-tag-right').getByText(text, { exact: true }).waitFor()
   async function savedPng(page) {
     const button = page.getByRole('button', { name: 'Save 4× PNG' })
@@ -455,6 +456,8 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
     await click(look(page, 'Sunny'))
     await tag(page, '4×, Sunny')
     assert.equal(await page.getByRole('slider', { name: 'Detail' }).inputValue(), '100')
+    await click(wholePack(page))
+    await page.getByText('Sunny is now on the whole pack.').first().waitFor()
     for (let i = 0; i < 40 && await colour() <= before + 1; i++) await page.waitForTimeout(50)
     assert.ok(await colour() > before + 1, 'the sheet did not get lighter')
     await click(create(page))
@@ -466,8 +469,6 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
 
     // One texture goes its own way, and comes back.
     const key = await page.locator('.tile:has(:checked)').getAttribute('data-key')
-    await click(look(page, 'Only this texture'))
-    await page.getByText('Has its own look', { exact: true }).waitFor()
     await click(look(page, 'Evening'))
     await tag(page, '4×, Evening')
     await page.getByText('Has its own look', { exact: true }).waitFor()
@@ -476,23 +477,101 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
     assert.equal(mixed.file, sunny.file)
     await page.getByText('Sunny, 1 texture with its own look').waitFor()
     await assertLooks(mixed.zip, plain.zip, k => (k === key ? starts.evening : starts.sunny))
-    await click(look(page, 'Whole pack'))
+    await click(look(page, 'Sunny'))
     await tag(page, '4×, Sunny')
     assert.equal(await page.getByText('Has its own look').isVisible(), false)
     await click(look(page, 'No filter'))
     await tag(page, '4×')
+    await click(wholePack(page))
     await click(create(page))
     const back = await save(page)
     assert.equal(back.file, plain.file)
     assert.deepEqual(readZip(back.zip), readZip(plain.zip))
 
-    // Another game starts without a look.
+    // The same game keeps its looks. Another game starts without.
     await click(look(page, 'Vivid'))
     await tag(page, '4×, Vivid')
-    await choose(page, nds(rom))
-    await page.getByText(/^Mario Kart DS loaded/).waitFor()
-    await ready(page)
+    const again = async bytes => {
+      await page.evaluate(() => { document.querySelector('#sheet-title').textContent = 'waiting' })
+      await choose(page, nds(bytes))
+      await page.waitForFunction(() => document.querySelector('#sheet-title').textContent !== 'waiting')
+    }
+    await again(rom)
+    assert.equal(await look(page, 'Vivid').isChecked(), true)
+    const other = Buffer.from(rom)
+    other.write('ZZZE', 12)
+    await again(other)
     assert.equal(await look(page, 'No filter').isChecked(), true)
+    assert.equal(await page.getByRole('button', { name: 'Undo whole pack' }).isVisible(), false)
+  })
+
+  await run('changes one texture at a time, and never loses a look', async t => {
+    const { page } = await visit(t)
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    const keys = await page.locator('.tile').evaluateAll(list => list.map(e => e.dataset.key))
+    assert.ok(keys.length >= 4)
+    const go = key => page.locator(`.tile[data-key="${key}"] input`).evaluate(e => e.click())
+    const now = async key => {
+      await go(key)
+      return page.evaluate(() => `${document.querySelector('[name=look]:checked').value} ${document.querySelector('#look-strength').value}`)
+    }
+    const all = async () => { const list = []; for (const key of keys.slice(0, 4)) list.push(await now(key)); return list }
+    const undo = page.getByRole('button', { name: 'Undo whole pack' })
+    const [a, b, c] = keys
+    // Picking a look and moving a slider leave the others alone.
+    await go(a)
+    assert.equal(await wholePack(page).isDisabled(), true)
+    await click(look(page, 'Evening'))
+    await go(b)
+    await click(look(page, 'Vivid'))
+    await page.getByRole('slider', { name: 'Strength' }).fill('40')
+    assert.deepEqual(await all(), ['evening 100', 'vivid 40', 'none 100', 'none 100'])
+    await page.getByText(/, 2 with their own look/).waitFor()
+    assert.equal(await page.evaluate(() => dispatchEvent(new Event('beforeunload', { cancelable: true }))), false, 'closing the page would lose the looks without a warning')
+    // The whole pack asks first. Cancel and Escape change nothing.
+    await go(c)
+    await click(look(page, 'Sunny'))
+    for (const leave of [() => click(page.getByRole('button', { name: 'Cancel', exact: true })), () => page.keyboard.press('Escape')]) {
+      await click(wholePack(page))
+      await page.getByRole('heading', { name: 'Use Sunny for the whole pack?' }).waitFor()
+      await page.getByText('You gave 2 other textures a look of their own.').waitFor()
+      await leave()
+      await page.getByRole('heading', { name: 'Use Sunny for the whole pack?' }).waitFor({ state: 'hidden' })
+      assert.deepEqual(await all(), ['evening 100', 'vivid 40', 'sunny 100', 'none 100'])
+      await go(c)
+    }
+    await click(wholePack(page))
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'keep-looks')
+    await click(page.getByRole('button', { name: 'No, keep their looks' }))
+    assert.deepEqual(await all(), ['evening 100', 'vivid 40', 'sunny 100', 'sunny 100'])
+    await click(undo)
+    assert.deepEqual(await all(), ['evening 100', 'vivid 40', 'sunny 100', 'none 100'])
+    // Two changes of the whole pack, and some work in between. Undo brings back what was replaced and keeps that work.
+    await go(c)
+    await click(wholePack(page))
+    await click(page.getByRole('button', { name: 'Yes, change them too' }))
+    assert.deepEqual(await all(), ['sunny 100', 'sunny 100', 'sunny 100', 'sunny 100'])
+    await go(b)
+    await click(look(page, 'Evening'))
+    await click(wholePack(page))
+    assert.deepEqual(await all(), ['evening 100', 'evening 100', 'evening 100', 'evening 100'])
+    await click(undo)
+    assert.deepEqual(await all(), ['sunny 100', 'evening 100', 'sunny 100', 'sunny 100'])
+    await click(undo)
+    assert.deepEqual(await all(), ['evening 100', 'evening 100', 'sunny 100', 'none 100'])
+    assert.equal(await undo.isVisible(), false)
+    // A look with the name of the pack's look is the one of the pack.
+    await go(b)
+    await page.getByRole('slider', { name: 'Strength' }).fill('30')
+    await click(wholePack(page))
+    await click(page.getByRole('button', { name: 'No, keep their looks' }))
+    await go(c)
+    await click(look(page, 'Evening'))
+    assert.equal(await now(c), 'evening 30')
+    assert.equal(await page.getByText('Has its own look').isVisible(), false)
   })
 
   await run('uses every texture it still has when they do not all fit into memory', async t => {
@@ -575,6 +654,7 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
     const plain = await savedPng(page)
     await click(page.getByRole('tab', { name: 'Look' }))
     await click(look(page, 'Vivid'))
+    await click(wholePack(page))
     const move = (to, then) => page.evaluate(([to, then]) => {
       const slider = document.querySelector('#look-strength')
       for (let v = 100; v >= to; v--) {

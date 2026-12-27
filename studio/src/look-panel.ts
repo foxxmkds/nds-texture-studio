@@ -3,57 +3,70 @@ import { drawPixels } from './stage.ts'
 import type { RomTexture } from './textures.ts'
 
 type Options = {
-  /** The visitor picked a look or moved a slider. */
+  /** The visitor picked a look or moved a slider. It counts for the texture in the comparison. */
   change: (look: Look) => void
-  /** The look counts for this texture only, or for the whole pack again. */
-  scope: (one: boolean) => void
+  /** How a look begins when it is picked. */
+  start: (name: LookName) => Look
+  /** The whole pack gets the look of this texture. */
+  usePack: () => void
+  undoPack: () => void
 }
 export type LookState = {
   texture: RomTexture
   look: Look
   plants: boolean
-  one: boolean
+  /** The whole pack has the same look. */
+  asPack: boolean
+  canUndo: boolean
   /** The texture has the visitor's own image, which never gets a look. */
   mine: boolean
   disabled: boolean
 }
 
-/** The looks with a small picture each, the two sliders, and what they count for. */
+/** The looks with a small picture each, the two sliders, and the button for the whole pack. */
 export class LookPanel {
   private readonly fields: HTMLFieldSetElement
   private readonly names: HTMLInputElement[]
-  private readonly scopes: HTMLInputElement[]
   private readonly sliders: Record<'strength' | 'detail', HTMLInputElement>
-  private readonly scope: HTMLElement
+  private readonly pack: HTMLElement
+  private readonly use: HTMLButtonElement
+  private readonly undo: HTMLButtonElement
   private readonly note: HTMLElement
   private look: Look = starts.none
   private pictured: RomTexture | null = null
 
-  constructor(root: HTMLElement, { change, scope }: Options) {
+  constructor(root: HTMLElement, { change, start, usePack, undoPack }: Options) {
     const one = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!
     this.fields = one('fieldset')
     this.names = [...root.querySelectorAll<HTMLInputElement>('[name="look"]')]
-    this.scopes = [...root.querySelectorAll<HTMLInputElement>('[name="look-scope"]')]
     this.sliders = { strength: one('#look-strength'), detail: one('#look-detail') }
-    this.scope = one('.look-scope')
+    this.pack = one('.look-pack')
+    this.use = one('#use-for-pack')
+    this.undo = one('#undo-pack')
     this.note = one('.look-note')
     // Safari doesn't count arrow keys in a radio group as keyboard focus.
     root.addEventListener('keydown', () => root.classList.add('by-key'))
     root.addEventListener('pointerdown', () => root.classList.remove('by-key'))
-    for (const radio of this.names) radio.addEventListener('change', () => { if (radio.checked) change({ ...starts[radio.value as LookName] }) })
-    for (const radio of this.scopes) radio.addEventListener('change', () => { if (radio.checked) scope(radio.value === 'one') })
+    for (const radio of this.names) radio.addEventListener('change', () => { if (radio.checked) change({ ...start(radio.value as LookName) }) })
+    this.use.addEventListener('click', usePack)
+    this.undo.addEventListener('click', undoPack)
     for (const part of ['strength', 'detail'] as const) {
       this.sliders[part].addEventListener('input', () => change({ ...this.look, [part]: Number(this.sliders[part].value) }))
     }
   }
 
-  show({ texture, look, plants, one, mine, disabled }: LookState) {
+  show({ texture, look, plants, asPack, canUndo, mine, disabled }: LookState) {
     this.look = look
     this.fields.disabled = disabled || mine
-    this.scope.hidden = mine
+    this.pack.hidden = mine
     this.note.hidden = !mine
     for (const radio of this.names) radio.checked = radio.value === look.name
-    for (const radio of this.scopes) radio.checked = (radio.value === 'one') === one
+    // The focus must not get lost when a button goes away.
+    const focused = document.activeElement
+    this.use.disabled = asPack
+    this.undo.hidden = !canUndo
+    if (focused === this.use && asPack && canUndo) this.undo.focus({ preventScroll: true })
+    if (focused === this.undo && !canUndo) (asPack ? this.names.find(radio => radio.value === look.name)! : this.use).focus({ preventScroll: true })
     for (const part of ['strength', 'detail'] as const) {
       const slider = this.sliders[part]
       if (Number(slider.value) !== look[part]) slider.value = String(look[part])

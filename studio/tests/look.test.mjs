@@ -110,6 +110,11 @@ test('grain depends on the size alone and repeats with the texture', () => {
 test('skies get no grain', () => {
   const sky = applyLook(solid(40, 110, 220, 255, 64, 64), { name: 'none', strength: 100, detail: 100 }, full).data
   assert.equal(new Set(sky.filter((_, i) => i % 4 === 2)).size, 1)
+  // Evening takes the blue out of a sky, but it is still one.
+  for (const start of all) {
+    const { data } = applyLook(solid(120, 170, 230, 255, 64, 64), { ...start, detail: 100 }, full)
+    assert.equal(new Set(data.filter((_, i) => i % 4 === 2)).size, 1, start.name)
+  }
 })
 
 test('invisible pixels do not influence visible ones', () => {

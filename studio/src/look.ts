@@ -143,8 +143,8 @@ function blueness({ data }: Pixels): number {
   return limit((middle - 255) / 255 * 4, 0, 1)
 }
 
-/** Sharpens edges and larger shapes, and adds grain. */
-function addDetail(pixels: Pixels, amount: number, wrap: { x: Wrap; y: Wrap }, withGrain: boolean): Pixels {
+/** Sharpens edges and larger shapes, and adds grain. `blue` is the blueness of the texture before its colours changed. */
+function addDetail(pixels: Pixels, amount: number, blue: number, wrap: { x: Wrap; y: Wrap }, withGrain: boolean): Pixels {
   const { width, height, data } = pixels
   const n = width * height
   const light = new Float64Array(n) // In 255000ths.
@@ -153,7 +153,6 @@ function addDetail(pixels: Pixels, amount: number, wrap: { x: Wrap; y: Wrap }, w
     light[i] = 299 * data[4 * i] + 587 * data[4 * i + 1] + 114 * data[4 * i + 2]
     if (!data[4 * i + 3]) opaque = false
   }
-  const blue = blueness(pixels)
   const change = new Float32Array(n)
   for (const [size, times, weight] of [[3, 2, 0.9], [13, 3, 0.45]]) {
     const near = light.slice()
@@ -185,5 +184,5 @@ export type Around = { wrap: { x: Wrap; y: Wrap }; plants: boolean; grain?: bool
 /** Gives upscaled pixels a look. The transparency stays as it is. */
 export function applyLook(pixels: Pixels, look: Look, { wrap, plants, grain = true }: Around): Pixels {
   const tinted = tint(pixels, look, plants)
-  return look.detail > 0 ? addDetail(tinted, look.detail / 100, wrap, grain) : tinted
+  return look.detail > 0 ? addDetail(tinted, look.detail / 100, blueness(pixels), wrap, grain) : tinted
 }

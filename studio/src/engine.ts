@@ -3,7 +3,7 @@ import { writePack, type Pack } from './pack.ts'
 import type { Own, OwnFile } from './own.ts'
 import { models } from './scale.ts'
 import type { RomTexture } from './textures.ts'
-import type { Game, Reply, Request, Scaled } from './worker.ts'
+import type { Dress, Game, Reply, Request, Scaled } from './worker.ts'
 import StudioWorker from './worker.ts?worker&inline'
 
 export type Choice = keyof typeof models
@@ -103,6 +103,8 @@ async function once<T>(request: Request, signal?: AbortSignal, report?: (done: n
 
 type Task = {
   texture: RomTexture
+  /** An upscaled texture that only gets a look. */
+  dress?: Dress & { png: Uint8Array<ArrayBuffer> }
   signal?: AbortSignal
   resolve: (png: Uint8Array<ArrayBuffer>) => void
   reject: (reason: unknown) => void
@@ -148,10 +150,18 @@ export class Scaler {
 
   /** Returns the finished PNG. `first` goes ahead of everything that waits. */
   scale(texture: RomTexture, options: { signal?: AbortSignal; first?: boolean } = {}): Promise<Uint8Array<ArrayBuffer>> {
+    return this.add({ texture, signal: options.signal }, options.first)
+  }
+
+  /** Gives an upscaled texture a look. It is quick, so an abort only counts before it starts. */
+  dress(texture: RomTexture, png: Uint8Array<ArrayBuffer>, dress: Dress, options: { signal?: AbortSignal; first?: boolean } = {}): Promise<Uint8Array<ArrayBuffer>> {
+    return this.add({ texture, dress: { ...dress, png }, signal: options.signal }, options.first)
+  }
+
+  private add(task: Omit<Task, 'resolve' | 'reject'>, first = false): Promise<Uint8Array<ArrayBuffer>> {
     return new Promise((resolve, reject) => {
-      const task: Task = { texture, signal: options.signal, resolve, reject }
-      if (options.first) this.tasks.unshift(task)
-      else this.tasks.push(task)
+      if (first) this.tasks.unshift({ ...task, resolve, reject })
+      else this.tasks.push({ ...task, resolve, reject })
       this.next()
     })
   }
@@ -172,8 +182,9 @@ export class Scaler {
     }
   }
 
-  private async run({ texture, signal }: Task) {
+  private async run({ texture, dress, signal: given }: Task) {
     const { assets, choice } = this
+    const signal = dress ? undefined : given
     const both = signal ? AbortSignal.any([signal, this.closing.signal]) : this.closing.signal
     let worker = this.idle.pop()
     let usable = false
@@ -185,6 +196,11 @@ export class Scaler {
         await ask(worker, { open: { runtime, model: assets.models[choice], padding: models[choice].padding } }, both)
       }
       const { key, source, wrap } = texture
+      if (dress) {
+        const { png } = await ask<Scaled>(worker, { dress: { key, wrap, ...dress } }, both)
+        usable = true
+        return png
+      }
       const { png, ms } = await ask<Scaled>(worker, { scale: { key, source, wrap } }, both)
       usable = true
       this.samples = [...this.samples, { cost: this.cost(texture), ms }].slice(-20)
@@ -195,27 +211,33 @@ export class Scaler {
     }
   }
 
-  /** `own` images go into the pack as they are. `made` gets every texture as soon as it is scaled. */
+  /**
+   * `own` images go into the pack as they are. `ready` finds textures that are upscaled already. `made` gets every
+   * upscaled texture, still without its look, and `dress` says which look it gets.
+   */
   async pack(
     textures: RomTexture[],
     options: {
       signal?: AbortSignal
       own?: ReadonlyMap<string, { png: Uint8Array<ArrayBuffer> }>
+      ready?: (key: string) => Uint8Array<ArrayBuffer> | undefined
       made?: (texture: RomTexture, png: Uint8Array<ArrayBuffer>) => void
+      dress?: (texture: RomTexture) => Dress | undefined
       report?: (done: number, total: number, left: number | undefined) => void
     } = {},
   ): Promise<Pack> {
     const own = new Map(options.own)
     // Largest first: the last few then finish close together.
     const items = [...textures].sort((a, b) => this.cost(b) - this.cost(a))
-    const waiting = new Set(items.filter(t => !own.has(t.key)))
+    const waiting = new Set(items.filter(t => !own.has(t.key) && !options.ready?.(t.key)))
     return writePack(items, async (texture, signal) => {
-      const ready = own.get(texture.key)
-      if (ready) return ready.png
-      const png = await this.scale(texture, { signal })
+      const mine = own.get(texture.key)
+      if (mine) return mine.png
+      const png = options.ready?.(texture.key) ?? await this.scale(texture, { signal })
       waiting.delete(texture)
       options.made?.(texture, png)
-      return png
+      const dress = options.dress?.(texture)
+      return dress ? this.dress(texture, png, dress, { signal }) : png
     }, { lanes, signal: options.signal, report: (done, total) => options.report?.(done, total, this.estimate([...waiting])) })
   }
 

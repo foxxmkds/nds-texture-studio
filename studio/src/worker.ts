@@ -1,17 +1,21 @@
 import * as ort from 'onnxruntime-web/wasm'
+import { applyLook, type Look } from './look.ts'
 import { readOwn, type Own, type OwnFile } from './own.ts'
-import { encodeTexture } from './pack.ts'
+import { encodeTexture, readPng } from './pack.ts'
 import { gameVariants, groupOf, isMkds, sharedGroup } from './mkds.ts'
 import { readRom, type Skipped } from './rom.ts'
 import { upscale, type Run } from './scale.ts'
 import { extractTextures, type RomTexture } from './textures.ts'
 
 export type Game = { code: string; title: string; mkds: boolean; textures: RomTexture[]; skipped: Skipped[] }
+/** A look for one texture. `plants` says whether Sunny may recolour grass and leaves in it. */
+export type Dress = { look: Look; plants: boolean }
 export type Request =
   | { read: Blob }
   | { own: OwnFile[]; textures: { key: string; name: string }[] }
   | { open: { runtime: WebAssembly.Module; model: Blob; padding: number } }
   | { scale: Pick<RomTexture, 'key' | 'source' | 'wrap'> }
+  | { dress: Pick<RomTexture, 'key' | 'wrap'> & Dress & { png: Uint8Array<ArrayBuffer> } }
 export type Scaled = { png: Uint8Array<ArrayBuffer>; ms: number }
 export type Reply = { done: number } | { value: Game | Scaled | Own | null } | { error: string; name: string }
 
@@ -63,6 +67,12 @@ async function answer(request: Request): Promise<{ value: Game | Scaled | Own | 
   if ('open' in request) {
     await open(request.open)
     return { value: null, move: [] }
+  }
+  if ('dress' in request) {
+    const start = performance.now()
+    const { key, wrap, png: plain, look, plants } = request.dress
+    const png = new Uint8Array(encodeTexture(key, applyLook(readPng(key, plain, false), look, { wrap, plants })))
+    return { value: { png, ms: performance.now() - start }, move: [png.buffer] }
   }
   if (!model) throw Error('The model is not loaded.')
   const start = performance.now()

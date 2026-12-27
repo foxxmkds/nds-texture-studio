@@ -467,10 +467,10 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
     // One texture goes its own way, and comes back.
     const key = await page.locator('.tile:has(:checked)').getAttribute('data-key')
     await click(look(page, 'Only this texture'))
-    await page.getByText('Has its own look: Sunny').waitFor()
+    await page.getByText('Has its own look', { exact: true }).waitFor()
     await click(look(page, 'Evening'))
     await tag(page, '4×, Evening')
-    await page.getByText('Has its own look: Evening').waitFor()
+    await page.getByText('Has its own look', { exact: true }).waitFor()
     await click(create(page))
     const mixed = await save(page)
     assert.equal(mixed.file, sunny.file)
@@ -617,6 +617,18 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
         assert.ok(a.left >= b.right || b.left >= a.right || a.top >= b.bottom || b.top >= a.bottom, 'two textures overlap')
         assert.ok(a.top > b.top || (a.top === b.top && a.left > b.left), 'the order jumps')
       }))
+    }
+    // In a small window, all of them stand in one line.
+    await page.setViewportSize({ width: 720, height: 450 })
+    await page.waitForTimeout(200)
+    const line = await boxes()
+    assert.ok(line.every((b, i) => !i || b.left >= line[i - 1].right) && new Set(line.map(b => Math.round(b.bottom))).size === 1, 'the line is not straight')
+    // With text twice as large, every slider can still be used.
+    for (const width of [1440, 1000, 390]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.evaluate(() => { document.documentElement.style.fontSize = '200%' })
+      const [scrolls, ...sliders] = await page.evaluate(() => [document.documentElement.scrollWidth > innerWidth, ...[...document.querySelectorAll('.look-slider input')].map(e => e.clientWidth)])
+      assert.ok(!scrolls && sliders.every(w => w >= 60), `${width}: ${[scrolls, ...sliders]}`)
     }
   })
 

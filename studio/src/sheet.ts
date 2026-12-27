@@ -114,6 +114,7 @@ export class Sheet {
     const room = this.placedFor = this.root.clientWidth
     if (!packed) {
       this.root.style.height = ''
+      for (const { label } of this.tiles.values()) label.removeAttribute('style')
       return
     }
     if (!room) return

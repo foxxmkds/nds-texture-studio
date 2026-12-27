@@ -6,7 +6,7 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
 /** Serves dist/ under a folder, as GitHub Pages does, and records every request and socket. `answer` may reply in its place. */
 export async function serve({ answer } = {}) {
-  const root = path.resolve(import.meta.dirname, '../../dist')
+  const root = path.resolve(import.meta.dirname, process.env.DIST ?? '../../dist')
   const requests = []
   const server = http.createServer((req, res) => {
     const { pathname } = new URL(req.url, 'http://localhost')

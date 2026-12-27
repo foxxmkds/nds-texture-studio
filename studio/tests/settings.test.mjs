@@ -28,7 +28,7 @@ test('everything can be read in every scheme, on everything that can lie behind 
   const text = [
     ['--ink', '--paper'], ['--muted', '--paper'], ['--accent', '--paper'], ['--accent-deep', '--paper'], ['--off-ink', '--paper'], ['--off-ink', '--off'],
     ['--ink', '--hover'], ['--accent', '--hover'], ['--muted', '--hover'], ['white', '--main'], ['white', '--main-deep'], ['white', '--head'], ['white', '--sign'],
-    ['white', '--tag'], ['--call-ink', '--call'], ['--alert-ink', '--alert'], ['--marker-ink', '--marker'], ['--tarmac-ink', '--tarmac'], ['--tarmac-ink', '--stage'],
+    ['white', '--tag'], ['--call-ink', '--call'], ['--alert-ink', '--alert'], ['--marker-ink', '--marker'], ['--tarmac-ink', '--tarmac'], ['--tarmac-ink', '--stage'], // The first also covers focus and ticks on it.
   ]
   const shapes = [['--main', '--paper'], ['--accent', '--paper'], ['--line-strong', '--paper'], ['--call', '--sign'], ['--selection', '--tarmac']]
   for (const colour of colours) {

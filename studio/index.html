@@ -108,7 +108,7 @@
             <span id="stage-caption-main" class="caption-name"></span>
             <span id="stage-caption-size" class="caption-size"></span>
             <span id="stage-caption-guess" class="caption-guess" hidden>Colours are a guess</span>
-            <span id="stage-caption-look" class="caption-look" hidden></span>
+            <span id="stage-caption-look" class="caption-look" hidden>Has its own look</span>
             <span class="caption-crop" hidden>Middle part shown</span>
           </p>
           <div class="stage-slider-wrap">
@@ -119,44 +119,44 @@
       </div>
 
       <div id="tools" class="tools" hidden>
-        <div class="tabs" role="tablist" aria-label="Change this texture">
+        <div class="tabs" role="tablist" aria-label="Look and own image">
           <button id="look-tab" class="tab" type="button" role="tab" aria-controls="look" aria-selected="true">Look</button>
           <button id="own-tab" class="tab" type="button" role="tab" aria-controls="own" aria-selected="false" tabindex="-1">Your own image</button>
         </div>
-      <div id="look" class="look" role="tabpanel" aria-labelledby="look-tab">
-        <fieldset class="look-fields">
-          <legend class="sr-only">Look</legend>
-          <div class="look-names">
-            <label class="look-name"><input type="radio" name="look" value="none" autocomplete="off" checked><canvas aria-hidden="true"></canvas><span>No filter</span></label>
-            <label class="look-name"><input type="radio" name="look" value="sunny" autocomplete="off"><canvas aria-hidden="true"></canvas><span>Sunny</span></label>
-            <label class="look-name"><input type="radio" name="look" value="vivid" autocomplete="off"><canvas aria-hidden="true"></canvas><span>Vivid</span></label>
-            <label class="look-name"><input type="radio" name="look" value="evening" autocomplete="off"><canvas aria-hidden="true"></canvas><span>Evening</span></label>
-          </div>
-          <div class="look-sliders">
-            <label class="look-slider"><span>Strength</span><input id="look-strength" type="range" min="0" max="100" value="100" autocomplete="off" disabled><span class="look-value" aria-hidden="true">100</span></label>
-            <label class="look-slider"><span>Detail</span><input id="look-detail" type="range" min="0" max="100" value="0" autocomplete="off"><span class="look-value" aria-hidden="true">0</span></label>
-          </div>
-          <div class="look-scope" role="radiogroup" aria-label="Use this look for">
-            <label><input type="radio" name="look-scope" value="pack" autocomplete="off" checked> Whole pack</label>
-            <label><input type="radio" name="look-scope" value="one" autocomplete="off"> Only this texture</label>
-          </div>
-        </fieldset>
-        <p class="look-note" hidden>Your images stay as they are.</p>
-      </div>
-      <div id="own" class="own" role="tabpanel" aria-labelledby="own-tab" hidden>
-        <p id="own-text" class="own-text"></p>
-        <div class="own-actions">
-          <input id="own-input" type="file" accept=".png,image/png" aria-label="Your own PNG for this texture" hidden>
-          <button id="choose-own" class="secondary-button" type="button">Choose a PNG</button>
-          <button id="remove-own" class="secondary-button" type="button" hidden>Remove PNG</button>
+        <div id="look" class="look" role="tabpanel" aria-labelledby="look-tab">
+          <fieldset class="look-fields">
+            <legend class="sr-only">Look</legend>
+            <div class="look-names">
+              <label class="look-name"><input type="radio" name="look" value="none" autocomplete="off" checked><canvas aria-hidden="true"></canvas><span>No filter</span></label>
+              <label class="look-name"><input type="radio" name="look" value="sunny" autocomplete="off"><canvas aria-hidden="true"></canvas><span>Sunny</span></label>
+              <label class="look-name"><input type="radio" name="look" value="vivid" autocomplete="off"><canvas aria-hidden="true"></canvas><span>Vivid</span></label>
+              <label class="look-name"><input type="radio" name="look" value="evening" autocomplete="off"><canvas aria-hidden="true"></canvas><span>Evening</span></label>
+            </div>
+            <div class="look-sliders">
+              <label class="look-slider"><span>Strength</span><input id="look-strength" type="range" min="0" max="100" value="100" autocomplete="off" disabled><span class="look-value" aria-hidden="true">100</span></label>
+              <label class="look-slider"><span>Detail</span><input id="look-detail" type="range" min="0" max="100" value="0" autocomplete="off"><span class="look-value" aria-hidden="true">0</span></label>
+            </div>
+            <div class="look-scope" role="radiogroup" aria-label="Use this look for">
+              <label><input type="radio" name="look-scope" value="pack" autocomplete="off" checked> Whole pack</label>
+              <label><input type="radio" name="look-scope" value="one" autocomplete="off"> Only this texture</label>
+            </div>
+          </fieldset>
+          <p class="look-note" hidden>Your images stay as they are.</p>
         </div>
-        <div class="own-actions">
-          <button id="save-original" class="text-button" type="button">Save original PNG</button>
-          <button id="save-scaled" class="text-button" type="button" disabled>Save 4× PNG</button>
-          <input id="own-many-input" type="file" accept=".png,.zip,image/png,application/zip" multiple aria-label="Your own PNGs or a pack" hidden>
-          <button id="add-many" class="text-button" type="button">Add PNGs or a pack</button>
+        <div id="own" class="own" role="tabpanel" aria-labelledby="own-tab" hidden>
+          <p id="own-text" class="own-text"></p>
+          <div class="own-actions">
+            <input id="own-input" type="file" accept=".png,image/png" aria-label="Your own PNG for this texture" hidden>
+            <button id="choose-own" class="secondary-button" type="button">Choose a PNG</button>
+            <button id="remove-own" class="secondary-button" type="button" hidden>Remove PNG</button>
+          </div>
+          <div class="own-actions">
+            <button id="save-original" class="text-button" type="button">Save original PNG</button>
+            <button id="save-scaled" class="text-button" type="button" disabled>Save 4× PNG</button>
+            <input id="own-many-input" type="file" accept=".png,.zip,image/png,application/zip" multiple aria-label="Your own PNGs or a pack" hidden>
+            <button id="add-many" class="text-button" type="button">Add PNGs or a pack</button>
+          </div>
         </div>
-      </div>
       </div>
     </section>
   </main>
@@ -213,7 +213,9 @@
     <h3>What does a look do?</h3>
     <p>It changes the colours of the whole pack after upscaling. Sunny is lighter and makes grass a fresh yellow green, Vivid has stronger colours, and Evening is darker and warmer. Strength sets how much of it you get. Detail sharpens and adds a fine grain. With Only this texture, one texture gets a look of its own. Your own images are never changed. Another pack with a different look is ready quickly, because the page keeps the upscaled textures while it is open. <a href="https://github.com/foxxmkds/nds-texture-studio/blob/main/docs/looks.md" target="_blank" rel="noopener">Guide to looks</a></p>
     <h3>How do I use my own images?</h3>
-    <p>Pick a texture, open Your own image and choose a PNG for it, or drop the PNG on it. To paint over a texture, save its 4× PNG, edit it and drop it anywhere on this page. The file name says where it belongs. The image must be 2, 4, 8, 16 or 32 times as large as the original. You can also add many PNGs or a pack at once, or drop a folder. Your images always go into the pack, also when their course is not ticked. To take them out, open Your images at the top of the list. <a href="https://github.com/foxxmkds/nds-texture-studio/blob/main/docs/custom-textures.md" target="_blank" rel="noopener">Guide to custom textures</a></p>
+    <p>Pick a texture, open Your own image and choose a PNG for it, or drop the PNG on it. To paint over a texture, save its 4× PNG, edit it and drop it anywhere on this page. The file name says where it belongs. The image must be 2, 4, 8, 16 or 32 times as large as the original. To add many PNGs or a pack at once, press Add PNGs or a pack in the same place, or drop a folder. Your images always go into the pack, also when their course is not ticked. To take them out, open Your images at the top of the list. <a href="https://github.com/foxxmkds/nds-texture-studio/blob/main/docs/custom-textures.md" target="_blank" rel="noopener">Guide to custom textures</a></p>
+    <h3>Can I change how this page looks?</h3>
+    <p>Yes, in Settings at the top. You can pick other colours for the page, what lies behind the textures, and how large they are. That helps when a white or black texture is hard to see. It never changes your pack. Your browser remembers the settings on this device, and Reset settings brings back the usual ones.</p>
     <h3>Why do menus and the HUD not change?</h3>
     <p>Texture packs only replace 3D textures, such as roads, walls, karts, items and effects. Menus, fonts and the HUD are 2D graphics and stay as they are. In a game like New Super Mario Bros., that also goes for the backgrounds and most of the ground and blocks.</p>
     <h3>How much memory does a pack use?</h3>

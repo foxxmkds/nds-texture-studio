@@ -215,7 +215,6 @@ function updateLook() {
   const look = lookOf(current)
   lookPanel.show({ texture: current, look, plants: hasPlants(current), one, mine, disabled: packing })
   captionLook.hidden = !one || mine
-  captionLook.textContent = `Has its own look: ${lookNames[look.name]}`
 }
 
 function showTab(tab: HTMLButtonElement) {

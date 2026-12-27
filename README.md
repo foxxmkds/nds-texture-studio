@@ -10,7 +10,7 @@ Choose your `.nds` file, look through the game's 3D textures, and save a pack wi
 
 - **Nothing to install.** It is a web page. Reading the game and enlarging the textures both happen in your browser.
 - **Nothing is uploaded.** Once the page says Ready, you can turn off your internet and everything still works.
-- **Other colours, if you like.** Give single textures or the whole pack a look, such as Sunny or Evening, make your own filter, or keep the colours of the game.
+- **Other colours, if you like.** Give single textures or the whole pack a look, such as Sunny or Evening, make your own filter and share it as a link, or keep the colours of the game.
 - **Your own artwork.** Drop a PNG on a texture, or add a whole folder at once.
 - **Your game file stays as it is.** The emulator swaps the textures while you play. Saves, physics and timing don't change.
 
@@ -27,7 +27,7 @@ Choose your `.nds` file, look through the game's 3D textures, and save a pack wi
 
 ![The finished pack: a button that saves the ZIP and the steps for loading it in the emulator](docs/images/ready.webp)
 
-**Settings** at the top changes the colours of the page, the colour behind the textures, their size, and how much room the comparison gets. Your browser remembers this, and it has no effect on the pack.
+**Settings** at the top gives the page one of 16 colours, light or dark, and sets what lies behind the textures and how much room the comparison gets. You can also drag the edges between the areas. Your browser remembers all this, and it has no effect on the pack.
 
 *The pictures on this page show test textures drawn for this project, not textures from a game.*
 

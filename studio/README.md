@@ -25,7 +25,10 @@ Install the test browsers once with `npx playwright-core install firefox webkit`
 | `src/engine.ts` | Loading the model, the three workers, time estimates |
 | `src/own.ts` | The visitor's own images: finding their texture, checking the size |
 | `src/app.ts` | The page: state, dropping files, making and saving a pack |
-| `src/settings.ts`, `src/settings-window.ts` | The settings, and the window built from them |
+| `src/settings.ts`, `src/settings-window.ts` | The settings, the 16 colours, and the window built from them |
+| `src/edge.ts` | The edges that can be dragged |
+| `src/filters.ts`, `src/filter-editor.ts` | The visitor's own filters and their editor |
+| `src/share.ts` | Filters and settings as a file, filters as a link |
 | `src/arrange.ts` | Where each texture goes on the sheet |
 | `src/rail.ts`, `src/sheet.ts`, `src/stage.ts` | The course list, the sheet of textures, the comparison view |
 | `src/demo.ts` | The picture on the start page, drawn by code |
@@ -35,6 +38,8 @@ Install the test browsers once with `npx playwright-core install firefox webkit`
 The page must load everything before it says Ready and make no request afterwards. Its Content-Security-Policy allows workers only from blobs, because those inherit the policy and a normal worker file on GitHub Pages does not. The browser tests check both.
 
 A new setting needs one entry in `settings` in `src/settings.ts`. It then has its field in the window, is stored, and sets `data-<id>` on the page for `style.css` or `app.ts` to use.
+
+A link to filters holds the values of each filter in a fixed order (`src/share.ts`). Links are in bookmarks and chats, so that order must not change. A new value goes at the end, and links without it must still work.
 
 Looks run on the finished 4× pixels. The page keeps upscaled textures without their look, so another look never needs the model again. The filters only use whole numbers where they read neighbouring pixels, so a repeating texture gives the same result wherever it starts. A test checks that.
 

@@ -38,7 +38,15 @@ Give it a name and press **Save filter**. It then stands next to the looks and w
 - If you go on to another texture without pressing Save filter, the page keeps what you changed.
 - If you change the same filter in two tabs, both versions stay.
 - **Delete filter** asks first. Textures that use it go back to No filter.
-- Your browser keeps your filters on this device, for all games. If you clear the data of this site, they are gone.
+- Your browser keeps your filters on this device, for all games. If you clear the data of this site, they are gone, so [save a file](#keep-or-share-your-filters) of the ones you want to keep.
+
+## Keep or share your filters
+
+**As a link.** Pick one of your filters and press **Copy link**, or press **Copy link** in **Settings** for all of them. Whoever opens the link sees what the filters do and can add them. You can also keep the link as a bookmark. The filters are in the part of the address after the `#`, which browsers don't send to any server.
+
+**As a file.** **Save file** in **Settings** saves all your filters and the settings of the page. **Open file** reads it again, for example on another computer. You can also drop the file on the page.
+
+Both only add filters. The ones you have are never changed: a filter with the same name but other values gets a number, such as Winter 2, and one that you already have is left out. The page asks before it uses the settings in a file.
 
 ## One texture or the whole pack
 

@@ -4,10 +4,11 @@
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; style-src 'self'; img-src 'self' blob: data:; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#0f4da3">
+<meta name="theme-color" content="#1b1c1d">
 <title>NDS Texture Studio</title>
 <meta name="description" content="Makes HD texture packs for Nintendo DS games in your browser, from your own copy of the game. Nothing is uploaded.">
 <link rel="icon" type="image/svg+xml" href="./icon.svg">
+<script src="./early.js"></script>
 <link rel="stylesheet" href="/src/style.css">
 </head>
 <body class="is-start">
@@ -25,7 +26,10 @@
       <p id="announcer" class="sr-only" role="status"></p>
       <button id="retry" class="sign-button" type="button" hidden>Try again</button>
     </div>
-    <button id="open-help" class="sign-button help-button" type="button">Help</button>
+    <div class="header-buttons">
+      <button id="open-settings" class="sign-button" type="button">Settings</button>
+      <button id="open-help" class="sign-button" type="button">Help</button>
+    </div>
   </header>
 
   <main class="workspace">
@@ -104,6 +108,7 @@
             <span id="stage-caption-main" class="caption-name"></span>
             <span id="stage-caption-size" class="caption-size"></span>
             <span id="stage-caption-guess" class="caption-guess" hidden>Colours are a guess</span>
+            <span id="stage-caption-look" class="caption-look" hidden></span>
             <span class="caption-crop" hidden>Middle part shown</span>
           </p>
           <div class="stage-slider-wrap">
@@ -113,8 +118,32 @@
         </div>
       </div>
 
-      <div id="own" class="own" hidden>
-        <h2 class="own-title">Use your own image</h2>
+      <div id="tools" class="tools" hidden>
+        <div class="tabs" role="tablist" aria-label="Change this texture">
+          <button id="look-tab" class="tab" type="button" role="tab" aria-controls="look" aria-selected="true">Look</button>
+          <button id="own-tab" class="tab" type="button" role="tab" aria-controls="own" aria-selected="false" tabindex="-1">Your own image</button>
+        </div>
+      <div id="look" class="look" role="tabpanel" aria-labelledby="look-tab">
+        <fieldset class="look-fields">
+          <legend class="sr-only">Look</legend>
+          <div class="look-names">
+            <label class="look-name"><input type="radio" name="look" value="none" autocomplete="off" checked><canvas aria-hidden="true"></canvas><span>No filter</span></label>
+            <label class="look-name"><input type="radio" name="look" value="sunny" autocomplete="off"><canvas aria-hidden="true"></canvas><span>Sunny</span></label>
+            <label class="look-name"><input type="radio" name="look" value="vivid" autocomplete="off"><canvas aria-hidden="true"></canvas><span>Vivid</span></label>
+            <label class="look-name"><input type="radio" name="look" value="evening" autocomplete="off"><canvas aria-hidden="true"></canvas><span>Evening</span></label>
+          </div>
+          <div class="look-sliders">
+            <label class="look-slider"><span>Strength</span><input id="look-strength" type="range" min="0" max="100" value="100" autocomplete="off" disabled><span class="look-value" aria-hidden="true">100</span></label>
+            <label class="look-slider"><span>Detail</span><input id="look-detail" type="range" min="0" max="100" value="0" autocomplete="off"><span class="look-value" aria-hidden="true">0</span></label>
+          </div>
+          <div class="look-scope" role="radiogroup" aria-label="Use this look for">
+            <label><input type="radio" name="look-scope" value="pack" autocomplete="off" checked> Whole pack</label>
+            <label><input type="radio" name="look-scope" value="one" autocomplete="off"> Only this texture</label>
+          </div>
+        </fieldset>
+        <p class="look-note" hidden>Your images stay as they are.</p>
+      </div>
+      <div id="own" class="own" role="tabpanel" aria-labelledby="own-tab" hidden>
         <p id="own-text" class="own-text"></p>
         <div class="own-actions">
           <input id="own-input" type="file" accept=".png,image/png" aria-label="Your own PNG for this texture" hidden>
@@ -127,6 +156,7 @@
           <input id="own-many-input" type="file" accept=".png,.zip,image/png,application/zip" multiple aria-label="Your own PNGs or a pack" hidden>
           <button id="add-many" class="text-button" type="button">Add PNGs or a pack</button>
         </div>
+      </div>
       </div>
     </section>
   </main>
@@ -189,6 +219,16 @@
     <h3>What if nothing changes in the game?</h3>
     <p>Check that the 3D rendering engine is set to SoftRasterizer in DeSmuME WiDeScreen. Choose the folder that directly holds the PNG files, turn on the texture pack, then select Apply / Reload and resume the game. The emulator forgets this when it closes, so turn the pack on again after each start.</p>
     <p class="legal">Not affiliated with Nintendo. Upscaling models by <a href="./models/LICENSE.txt" target="_blank" rel="noopener">Real-ESRGAN</a>. <a href="./licenses.txt" target="_blank" rel="noopener">All licences</a>. <a href="https://github.com/foxxmkds/nds-texture-studio" target="_blank" rel="noopener">Code and guides on GitHub</a>.</p>
+  </dialog>
+
+  <dialog id="settings" class="help settings" aria-labelledby="settings-heading">
+    <div class="help-head">
+      <h2 id="settings-heading" class="help-heading">Settings</h2>
+      <button id="close-settings" class="secondary-button" type="button">Close</button>
+    </div>
+    <p id="settings-status" class="help-status" role="status"></p>
+    <div id="settings-fields"></div>
+    <button id="reset-settings" class="text-button" type="button">Reset settings</button>
   </dialog>
 
   <div id="drop-overlay" class="drop-overlay" aria-hidden="true" hidden>

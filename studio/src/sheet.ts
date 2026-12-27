@@ -1,3 +1,5 @@
+import { arrange } from './arrange.ts'
+import type { Pixels } from './pack.ts'
 import { drawPixels } from './stage.ts'
 import type { RomTexture } from './textures.ts'
 
@@ -6,10 +8,17 @@ type Options = {
   /** The finished picture of a texture, if there is one. */
   image: (key: string) => Uint8Array<ArrayBuffer> | undefined
   isOwn: (key: string) => boolean
+  /** Gives pixels the colours of the texture's look. Hands back the same ones if it has none. */
+  tint: (pixels: Pixels, texture: RomTexture) => Pixels
   pick: (texture: RomTexture) => void
   /** Any click, also on the texture that is already shown. */
   again: (texture: RomTexture) => void
 }
+
+/** Room for the frame of the chosen texture. */
+const gap = 10
+/** The smallest side of a tile, so it can be hit. Also in style.css. */
+const least = 28
 
 /** Two screen pixels for each pixel of the texture. Large ones get one. */
 function zoom({ width, height }: { width: number; height: number }) {
@@ -24,6 +33,8 @@ export class Sheet {
   private tiles = new Map<string, Tile>()
   private observer: IntersectionObserver | null = null
   private waiting = new Set<string>()
+  private size = 1
+  private placedFor = 0
 
   constructor(root: HTMLElement, options: Options) {
     this.root = root
@@ -31,6 +42,7 @@ export class Sheet {
     // WebKit does not count a radio reached with the arrow keys as :focus-visible.
     root.addEventListener('keydown', () => root.classList.add('by-key'))
     root.addEventListener('pointerdown', () => root.classList.remove('by-key'))
+    new ResizeObserver(() => { if (this.root.clientWidth !== this.placedFor) this.place() }).observe(root)
   }
 
   show(textures: RomTexture[], current?: string) {
@@ -48,9 +60,8 @@ export class Sheet {
         void this.draw(tile)
       }
     }, { rootMargin: '300px' })
-    // Tall ones first, so the rows close up as on a printed sheet.
-    const height = (t: RomTexture) => t.source.height * zoom(t.source)
-    const width = (t: RomTexture) => t.source.width * zoom(t.source)
+    // Tall ones first. This is the order in small windows, where all of them stand in one line.
+    const { width, height } = this
     for (const texture of [...textures].sort((a, b) => height(b) - height(a) || width(b) - width(a))) {
       const label = document.createElement('label')
       label.className = 'tile'
@@ -76,8 +87,52 @@ export class Sheet {
       byLabel.set(label, tile)
       this.mark(tile)
       this.root.append(label)
-      this.observer.observe(label)
     }
+    this.place()
+    for (const label of byLabel.keys()) this.observer.observe(label)
+  }
+
+  private readonly scale = (t: RomTexture) => zoom(t.source) * this.size
+  private readonly width = (t: RomTexture) => t.source.width * this.scale(t)
+  private readonly height = (t: RomTexture) => t.source.height * this.scale(t)
+
+  /** Shows all textures larger or smaller. 1 is the usual size. */
+  setSize(size: number) {
+    if (size === this.size) return
+    this.size = size
+    for (const { texture, canvas } of this.tiles.values()) {
+      canvas.style.width = `${this.width(texture)}px`
+      canvas.style.height = `${this.height(texture)}px`
+    }
+    this.place()
+    for (const key of this.tiles.keys()) this.refresh(key)
+  }
+
+  /** In wide windows, small textures fill the room beside tall ones. */
+  private place() {
+    const packed = getComputedStyle(this.root).getPropertyValue('--packed').trim() === '1'
+    const room = this.placedFor = this.root.clientWidth
+    if (!packed) {
+      this.root.style.height = ''
+      return
+    }
+    if (!room) return
+    const tiles = [...this.tiles.values()]
+    const boxes = tiles.map(({ texture }) => ({ width: Math.min(room, Math.max(least, this.width(texture))), height: Math.max(least, this.height(texture)) }))
+    const { places, height } = arrange(boxes, room, gap)
+    this.root.style.height = `${height}px`
+    const focused = document.activeElement
+    for (const { index, x, y } of places) {
+      const { label } = tiles[index]
+      label.style.left = `${x}px`
+      label.style.top = `${y}px`
+      label.style.width = `${boxes[index].width}px`
+      label.style.height = `${boxes[index].height}px`
+    }
+    // The arrow keys follow the order in the document.
+    const order = places.map(({ index }) => tiles[index].label)
+    if (order.some((label, i) => this.root.children[i] !== label)) this.root.append(...order)
+    if (focused instanceof HTMLElement && focused !== document.activeElement && this.root.contains(focused)) focused.focus({ preventScroll: true })
   }
 
   select(key: string) {
@@ -135,15 +190,33 @@ export class Sheet {
     }
   }
 
+  private readonly scratch = document.createElement('canvas')
+
+  /** Reading pixels back is only quick from a canvas made for it. */
+  private recolour(ctx: CanvasRenderingContext2D, bitmap: ImageBitmap, texture: RomTexture) {
+    const probe = { width: 1, height: 1, data: new Uint8Array(4) }
+    if (this.options.tint(probe, texture) === probe) return
+    const { width, height } = ctx.canvas
+    this.scratch.width = width
+    this.scratch.height = height
+    const from = this.scratch.getContext('2d', { willReadFrequently: true })
+    if (!from) return
+    from.drawImage(bitmap, 0, 0, width, height)
+    const image = from.getImageData(0, 0, width, height)
+    image.data.set(this.options.tint({ width, height, data: new Uint8Array(image.data.buffer) }, texture).data)
+    ctx.putImageData(image, 0, 0)
+  }
+
   private async draw(tile: Tile) {
-    const { canvas, texture: { key, source } } = tile
+    const { canvas, texture } = tile
+    const { key, source } = texture
     const turn = ++tile.turn
     const png = this.options.image(key)
     if (!png) {
       canvas.classList.remove('is-smooth')
-      return drawPixels(canvas, source)
+      return drawPixels(canvas, this.options.tint(source, texture))
     }
-    const scale = zoom(source) * Math.min(3, Math.max(1, devicePixelRatio))
+    const scale = this.scale(texture) * Math.min(3, Math.max(1, devicePixelRatio))
     const width = Math.round(source.width * scale)
     const height = Math.round(source.height * scale)
     const bitmap = await this.decode(png, width, height, () => turn === tile.turn && this.tiles.get(key) === tile)
@@ -155,7 +228,8 @@ export class Sheet {
       const ctx = canvas.getContext('2d')
       if (ctx) {
         ctx.imageSmoothingQuality = 'high'
-        ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+        ctx.drawImage(bitmap, 0, 0, width, height)
+        if (!this.options.isOwn(key)) this.recolour(ctx, bitmap, texture)
       }
     }
     bitmap.close()

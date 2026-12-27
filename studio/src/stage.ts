@@ -36,6 +36,7 @@ export class Stage {
   private touchStart: { x: number; y: number } | null = null
   private cssW = 0
   private cssH = 0
+  private colours = { behind: '#000000', checker: '#000000', edge: '#000000' }
 
   constructor(root: HTMLElement) {
     const viewport = root.querySelector<HTMLElement>('.stage-viewport')
@@ -104,6 +105,14 @@ export class Stage {
     this.observer.observe(this.viewport)
   }
 
+  /** Takes the colours from style.css again after they have changed. */
+  recolour() {
+    const style = getComputedStyle(this.viewport)
+    const colour = (name: string) => style.getPropertyValue(name).trim()
+    this.colours = { behind: colour('--stage'), checker: colour('--checker'), edge: colour('--tarmac-ink') }
+    this.draw()
+  }
+
   setOriginal(texture: RomTexture, status: StageStatus = 'waiting') {
     this.decodeSeq++
     this.upscaled?.close()
@@ -117,10 +126,7 @@ export class Stage {
   }
 
   setPending(status: StageStatus) {
-    if (this.upscaled) {
-      this.rightTag.textContent = '4×'
-      return
-    }
+    if (this.upscaled) return
     this.rightTag.textContent =
       status === 'scaling' ? '4×, upscaling' : status === 'waiting' ? '4×, loading' : '4×, failed'
   }
@@ -193,7 +199,7 @@ export class Stage {
 
     const ctx = this.ctx
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    ctx.fillStyle = '#b7bdc4'
+    ctx.fillStyle = this.colours.behind
     ctx.fillRect(0, 0, w, h)
     if (!this.origCanvas || !this.origWidth || !this.origHeight) return
 
@@ -228,7 +234,7 @@ export class Stage {
     ctx.rect(vx, vy, vw, vh)
     ctx.clip()
 
-    ctx.fillStyle = '#a6adb5'
+    ctx.fillStyle = this.colours.checker
     for (let row = 0, y = vy; y < vy + vh; row++, y += cell) {
       for (let x = vx + (row % 2) * cell; x < vx + vw; x += cell * 2) {
         ctx.fillRect(x, y, cell, cell)
@@ -268,9 +274,11 @@ export class Stage {
     ctx.restore()
 
     if (!this.cover && vw >= 2 && vh >= 2) {
-      ctx.strokeStyle = 'rgba(22, 32, 43, 0.35)'
+      ctx.globalAlpha = 0.35
+      ctx.strokeStyle = this.colours.edge
       ctx.lineWidth = 1
       ctx.strokeRect(Math.floor(vx) + 0.5, Math.floor(vy) + 0.5, Math.round(vw) - 1, Math.round(vh) - 1)
+      ctx.globalAlpha = 1
     }
   }
 }

@@ -8,6 +8,7 @@ import path from 'node:path'
 import * as ort from 'onnxruntime-web/wasm'
 import * as playwright from 'playwright-core'
 import { buildNitro3d, buildRom, buildSyntheticRom, buildTex0, paletteBytes } from '../build-rom.mjs'
+import { applyLook, starts } from '../../src/look.ts'
 import { gameVariants, groupOf, sharedGroup } from '../../src/mkds.ts'
 import { encodeTexture, readPng, readZip } from '../../src/pack.ts'
 import { readRom } from '../../src/rom.ts'
@@ -91,13 +92,14 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
    * A fresh visit. Every request and every page error is kept. When the test ends, the page must not have asked for
    * anything after `ready`, whatever the test did. `tampers` is for tests that send requests themselves.
    */
-  async function visit(t, { tampers, answer, ...options } = {}) {
+  async function visit(t, { tampers, answer, init, ...options } = {}) {
     const site = await serve({ answer })
     const context = await browser.newContext({ acceptDownloads: true, ...options })
     const requests = []
     const problems = []
     context.on('request', r => { if (!r.url().startsWith('blob:')) requests.push({ method: r.method(), url: r.url() }) })
     context.setDefaultTimeout(12_000)
+    if (init) await context.addInitScript(init)
     const page = await context.newPage()
     page.on('pageerror', e => problems.push(String(e)))
     page.on('console', m => { if (m.type() === 'error') problems.push(m.text()) })
@@ -149,7 +151,7 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
 
   /** The colours on the stage right of the kerb, with the kerb moved to `at` percent. */
   async function pixels(page, at) {
-    await page.getByRole('slider').fill(String(at))
+    await page.getByRole('slider', { name: 'Compare original and upscaled' }).fill(String(at))
     return page.evaluate(() => {
       const canvas = document.querySelector('.stage-canvas')
       const { width, height } = canvas
@@ -412,6 +414,210 @@ for (const name of browsers) test(name, { timeout: 600_000 }, async t => {
     await click(page.getByRole('button', { name: 'Clear' }))
     assert.equal(await create(page).isDisabled(), true)
     await page.getByText('Tick at least one course').waitFor()
+  })
+
+  /** What the pack of `plain` textures must hold when each gets the look that `lookOf` says. */
+  async function assertLooks(zip, plain, lookOf) {
+    const files = readZip(zip), before = readZip(plain)
+    assert.deepEqual(Object.keys(files).sort(), Object.keys(before).sort())
+    for (const { key, wrap, groups } of await texturesOf(rom)) {
+      if (!files[key]) continue
+      const wanted = applyLook(readPng(key, before[key], false), lookOf(key), { wrap, plants: !groups.includes(sharedGroup) })
+      assert.deepEqual(readPng(key, files[key], false).data, wanted.data, `${key} has another look`)
+    }
+  }
+  const look = (page, name) => page.getByRole('radio', { name, exact: true })
+  const tag = (page, text) => page.locator('.stage-tag-right').getByText(text, { exact: true }).waitFor()
+  async function savedPng(page) {
+    const button = page.getByRole('button', { name: 'Save 4× PNG' })
+    const [download] = await Promise.all([page.waitForEvent('download'), click(button)])
+    return { key: download.suggestedFilename(), png: new Uint8Array(fs.readFileSync(await download.path())) }
+  }
+
+  await run('gives the pack a look without upscaling again', async t => {
+    const { page } = await visit(t)
+    await ready(page)
+    assert.equal(await page.getByRole('tab').count(), 0)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    assert.equal(await page.getByRole('slider', { name: 'Strength' }).isDisabled(), true)
+    await click(create(page))
+    const plain = await save(page)
+    await page.evaluate(() => {
+      window.scaled = 0
+      const post = Worker.prototype.postMessage
+      Worker.prototype.postMessage = function (message, ...rest) { if (message.scale) window.scaled++; return post.call(this, message, ...rest) }
+    })
+    const tile = page.locator('.tile:has(:checked) canvas')
+    const colour = () => tile.evaluate(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; return d.reduce((sum, v, i) => sum + (i % 4 < 3 ? v : 0), 0) / d.length })
+    const before = await colour()
+    await click(look(page, 'Sunny'))
+    await tag(page, '4×, Sunny')
+    assert.equal(await page.getByRole('slider', { name: 'Detail' }).inputValue(), '100')
+    for (let i = 0; i < 40 && await colour() <= before + 1; i++) await page.waitForTimeout(50)
+    assert.ok(await colour() > before + 1, 'the sheet did not get lighter')
+    await click(create(page))
+    const sunny = await save(page)
+    assert.equal(sunny.file, 'mario-kart-ds-best-quality-4x-sunny.zip')
+    await page.getByText(/^Mario Kart DS, Best quality, Sunny, \d+ textures: /).waitFor()
+    assert.equal(await page.evaluate(() => window.scaled), 0)
+    await assertLooks(sunny.zip, plain.zip, () => starts.sunny)
+
+    // One texture goes its own way, and comes back.
+    const key = await page.locator('.tile:has(:checked)').getAttribute('data-key')
+    await click(look(page, 'Only this texture'))
+    await page.getByText('Has its own look: Sunny').waitFor()
+    await click(look(page, 'Evening'))
+    await tag(page, '4×, Evening')
+    await page.getByText('Has its own look: Evening').waitFor()
+    await click(create(page))
+    const mixed = await save(page)
+    assert.equal(mixed.file, sunny.file)
+    await page.getByText('Sunny, 1 texture with its own look').waitFor()
+    await assertLooks(mixed.zip, plain.zip, k => (k === key ? starts.evening : starts.sunny))
+    await click(look(page, 'Whole pack'))
+    await tag(page, '4×, Sunny')
+    assert.equal(await page.getByText('Has its own look').isVisible(), false)
+    await click(look(page, 'No filter'))
+    await tag(page, '4×')
+    await click(create(page))
+    const back = await save(page)
+    assert.equal(back.file, plain.file)
+    assert.deepEqual(readZip(back.zip), readZip(plain.zip))
+
+    // Another game starts without a look.
+    await click(look(page, 'Vivid'))
+    await tag(page, '4×, Vivid')
+    await choose(page, nds(rom))
+    await page.getByText(/^Mario Kart DS loaded/).waitFor()
+    await ready(page)
+    assert.equal(await look(page, 'No filter').isChecked(), true)
+  })
+
+  await run('shows the last position of a slider on the right texture', async t => {
+    const { page } = await visit(t)
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    const all = new Map((await texturesOf(rom)).map(t => [t.key, t]))
+    await click(page.getByRole('tab', { name: 'Your own image' }))
+    const plain = await savedPng(page)
+    await click(page.getByRole('tab', { name: 'Look' }))
+    await click(look(page, 'Vivid'))
+    const move = (to, then) => page.evaluate(([to, then]) => {
+      const slider = document.querySelector('#look-strength')
+      for (let v = 100; v >= to; v--) {
+        slider.value = v
+        slider.dispatchEvent(new Event('input', { bubbles: true }))
+      }
+      if (then) document.querySelector(`.tile:not(:has(:checked)) input`).click()
+    }, [to, then])
+    await move(35)
+    await page.keyboard.press('Tab')
+    await click(page.getByRole('tab', { name: 'Your own image' }))
+    const made = await savedPng(page)
+    assert.equal(made.key, plain.key)
+    const { wrap, groups } = all.get(plain.key)
+    const plants = !groups.includes(sharedGroup)
+    assert.deepEqual(readPng(made.key, made.png, false).data, applyLook(readPng(plain.key, plain.png, false), { name: 'vivid', strength: 35, detail: 0 }, { wrap, plants }).data)
+    // The next texture comes while the last position is still being worked on.
+    await move(20, true)
+    await tag(page, '4×, Vivid')
+    const next = await savedPng(page)
+    assert.notEqual(next.key, plain.key)
+    // An own image never gets a look, also when it arrives at such a moment.
+    const { source } = all.get(next.key)
+    const own = encodeTexture(next.key, { width: source.width * 2, height: source.height * 2, data: new Uint8Array(source.width * source.height * 16).fill(99) })
+    await click(page.getByRole('tab', { name: 'Look' }))
+    await move(50)
+    await drop(page, 'body', [[next.key, own]])
+    await tag(page, 'Yours')
+    assert.equal(await page.getByRole('tab', { name: 'Your own image' }).getAttribute('aria-selected'), 'true')
+    await page.keyboard.press('Tab')
+    await page.getByRole('tab', { name: 'Your own image' }).focus()
+    await page.keyboard.press('ArrowLeft')
+    await page.getByText('Your images stay as they are.').waitFor()
+    assert.equal(await look(page, 'Sunny').isDisabled(), true)
+    await click(create(page))
+    assert.deepEqual(readPng(next.key, readZip((await save(page)).zip)[next.key], false).data, readPng(next.key, own, false).data)
+    await tag(page, 'Yours')
+  })
+
+  await run('keeps the settings in this browser', async t => {
+    const { page } = await visit(t, { tampers: true }) // It opens the page a second time.
+    await ready(page)
+    const now = () => page.evaluate(() => {
+      const style = getComputedStyle(document.documentElement)
+      return { ...document.documentElement.dataset, behind: style.getPropertyValue('--tarmac').trim(), theme: document.querySelector('[name=theme-color]').content, head: style.getPropertyValue('--head').trim() }
+    })
+    const first = await now()
+    assert.deepEqual([first.colours, first.backdrop, first.size, first.theme], ['asphalt', 'match', 'medium', first.head])
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    const width = () => page.locator('.tile canvas').first().evaluate(c => c.getBoundingClientRect().width)
+    const usual = await width()
+    await click(page.getByRole('button', { name: 'Settings' }))
+    await click(look(page, 'Green'))
+    await click(look(page, 'Large'))
+    assert.equal(await width(), usual * 1.5)
+    assert.equal(await page.getByLabel('Your colour').isVisible(), false)
+    await click(look(page, 'Own colour'))
+    await page.getByLabel('Your colour').fill('#ffee00')
+    const chosen = await now()
+    assert.deepEqual([chosen.colours, chosen.backdrop, chosen.size, chosen.behind, chosen.theme], ['green', 'own', 'large', '#ffee00', chosen.head])
+    assert.notEqual(chosen.head, first.head)
+    const corner = () => page.evaluate(() => [...document.querySelector('.stage-canvas').getContext('2d').getImageData(2, 2, 1, 1).data])
+    assert.deepEqual(await corner(), [255, 238, 0, 255])
+
+    // After a reload they are there before the page's own code has run.
+    const again = await page.context().newPage()
+    await again.route('**/assets/*.js', route => route.abort())
+    await again.goto(page.url())
+    assert.deepEqual(await again.evaluate(() => [document.documentElement.dataset.colours, getComputedStyle(document.querySelector('.site-header')).backgroundColor, document.documentElement.style.getPropertyValue('--tarmac')]), ['green', 'rgb(26, 107, 47)', '#ffee00'])
+    await again.close()
+
+    await click(page.getByRole('button', { name: 'Reset settings' }))
+    assert.deepEqual(await now(), first)
+    assert.equal(await look(page, 'Asphalt').isChecked(), true)
+    assert.equal(await width(), usual)
+    await page.keyboard.press('Escape')
+    assert.equal(await page.getByRole('dialog').count(), 0)
+  })
+
+  await run('works when the browser stores nothing', async t => {
+    const { page } = await visit(t, { init: () => { Object.defineProperty(window, 'localStorage', { get() { throw new DOMException('no', 'SecurityError') } }) } })
+    await ready(page)
+    await click(page.getByRole('button', { name: 'Settings' }))
+    await click(look(page, 'Blue'))
+    assert.equal(await page.evaluate(() => document.documentElement.dataset.colours), 'blue')
+  })
+
+  await run('fills the sheet without gaps that could be used, in the order of the arrow keys', async t => {
+    const { page } = await visit(t, { viewport: { width: 1440, height: 900 } })
+    await ready(page)
+    await choose(page, nds(rom))
+    await loaded(page)
+    await ready(page)
+    const seen = await page.evaluate(() => {
+      const { clientHeight: preview } = document.querySelector('.stage-viewport')
+      const { scrollHeight, clientHeight } = document.querySelector('.inspector')
+      return { preview, scrolls: scrollHeight > clientHeight }
+    })
+    assert.ok(seen.preview >= 500 && !seen.scrolls, JSON.stringify(seen))
+    const boxes = () => page.locator('.tile').evaluateAll(list => list.map(e => { const { left, top, right, bottom } = e.getBoundingClientRect(); return { left, top, right, bottom } }))
+    for (const width of [1440, 1000]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.waitForTimeout(200)
+      const list = await boxes()
+      assert.ok(list.length > 3)
+      list.forEach((a, i) => list.slice(0, i).forEach(b => {
+        assert.ok(a.left >= b.right || b.left >= a.right || a.top >= b.bottom || b.top >= a.bottom, 'two textures overlap')
+        assert.ok(a.top > b.top || (a.top === b.top && a.left > b.left), 'the order jumps')
+      }))
+    }
   })
 
   await run('keeps the cups closed and says what is in them', async t => {

@@ -1,20 +1,115 @@
-/* Blue and white of a road sign for everything that is pressed or read, tarmac grey where textures lie,
-   kerb red only on the divider, marker yellow only on the visitor's own images. */
+/* The colours come in three schemes, see src/settings.ts. In all of them marker yellow is only on the visitor's own
+   images, and the divider is a red and white kerb. tests/settings.test.mjs checks that everything can be read. */
 :root {
-  --sign: #0f4da3;
-  --sign-deep: #0a3a7e;
-  --tarmac: #b7bdc4;
-  --ink: #16202b;
+  color-scheme: dark;
+  /* Header and the sign on the start page */
+  --head: #1b1c1d;
+  --sign: #1b1c1d;
+  --call: #dc3033;
+  --call-ink: #ffffff;
+  /* The main button */
+  --main: #dc3033;
+  --main-deep: #a8151c;
+  /* Links, other buttons and controls */
+  --accent: #f3f3f1;
+  --accent-deep: #ffffff;
+  /* Surfaces and text */
+  --paper: #2a2b2d;
+  --ink: #f3f3f1;
+  --muted: #b9bbbc;
+  --line: #505254;
+  --line-strong: #8d8f91;
+  --hover: #393b3d;
+  --off: #3a3c3e;
+  --off-ink: #a3a6a8;
+  /* Behind the textures */
+  --tarmac: #4a4c4e;
+  --stage: #3a3c3e;
+  --checker: #464849;
+  --tarmac-ink: #f3f3f1;
+  --selection: #ffffff;
+  --tag: #1b1c1d;
+  /* Errors. Not red here, because the main button is. */
+  --alert: #f3f3f1;
+  --alert-ink: #8c1016;
   --kerb: #d1232a;
   --marker: #ffc91f;
+  --marker-ink: #16202b;
+  --signs: "DIN Alternate", Bahnschrift, "DIN Next", "Avenir Next Condensed", "Roboto Condensed", "Ubuntu Condensed", "Avenir Next", "Segoe UI", sans-serif;
+  --text: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", Ubuntu, Cantarell, system-ui, sans-serif;
+}
+
+:root[data-colours="green"] {
+  color-scheme: light;
+  --head: #1a6b2f;
+  --sign: #1a6b2f;
+  --call: #ffffff;
+  --call-ink: #1a6b2f;
+  --main: #1a6b2f;
+  --main-deep: #11501f;
+  --accent: #1a6b2f;
+  --accent-deep: #11501f;
   --paper: #ffffff;
+  --ink: #17211a;
+  --muted: #4d5a51;
+  --line: #d3dad5;
+  --line-strong: #7d8a81;
+  --hover: #edf5ee;
+  --off: #e4e9e5;
+  --off-ink: #5a665e;
+  --tarmac: #e9ecea;
+  --stage: #dfe3e0;
+  --checker: #cfd5d1;
+  --tarmac-ink: #17211a;
+  --selection: #d1232a;
+  --tag: #1a6b2f;
+  --alert: #a5161d;
+  --alert-ink: #ffffff;
+}
+
+:root[data-colours="blue"] {
+  color-scheme: light;
+  --head: #0f4da3;
+  --sign: #0f4da3;
+  --call: #ffffff;
+  --call-ink: #0f4da3;
+  --main: #0f4da3;
+  --main-deep: #0a3a7e;
+  --accent: #0f4da3;
+  --accent-deep: #0a3a7e;
+  --paper: #ffffff;
+  --ink: #16202b;
   --muted: #4b5866;
   --line: #ccd3da;
   --line-strong: #7f8b98;
   --hover: #edf2f8;
-  --signs: "DIN Alternate", Bahnschrift, "DIN Next", "Avenir Next Condensed", "Roboto Condensed", "Ubuntu Condensed", "Avenir Next", "Segoe UI", sans-serif;
-  --text: "Avenir Next", "Segoe UI Variable Text", "Segoe UI", Ubuntu, Cantarell, system-ui, sans-serif;
-  color-scheme: light;
+  --off: #e3e7eb;
+  --off-ink: #5c6875;
+  --tarmac: #b7bdc4;
+  --stage: #b7bdc4;
+  --checker: #a6adb5;
+  --tarmac-ink: #16202b;
+  --selection: #0f4da3;
+  --tag: #0f4da3;
+  --alert: #a5161d;
+  --alert-ink: #ffffff;
+}
+
+/* The visitor's own colour is set by src/settings.ts in the same way. */
+:root[data-backdrop="dark"] {
+  --tarmac: #26282a;
+  --stage: #26282a;
+  --checker: #34373a;
+  --tarmac-ink: #ffffff;
+  --selection: #ffffff;
+}
+
+:root[data-backdrop="light"] {
+  --tarmac: #e6e8ea;
+  --stage: #e6e8ea;
+  --checker: #d3d6d9;
+  --tarmac-ink: #16202b;
+  --selection: #16202b;
 }
 
 *,
@@ -67,16 +162,16 @@ input {
 }
 
 a {
-  color: var(--sign);
+  color: var(--accent);
   text-underline-offset: 2px;
 }
 
 a:hover {
-  color: var(--sign-deep);
+  color: var(--accent-deep);
 }
 
 :focus-visible {
-  outline: 3px solid var(--sign);
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -121,21 +216,21 @@ a:hover {
   font-size: 1.125rem;
   font-weight: 700;
   color: #ffffff;
-  background: var(--sign);
+  background: var(--main);
 }
 
 .primary-button:hover:not(:disabled) {
   color: #ffffff;
-  background: var(--sign-deep);
+  background: var(--main-deep);
 }
 
 .secondary-button {
   min-height: 40px;
   padding: 6px 14px;
   font-weight: 600;
-  color: var(--sign);
+  color: var(--accent);
   background: var(--paper);
-  border-color: var(--sign);
+  border-color: var(--accent);
 }
 
 .secondary-button:hover:not(:disabled) {
@@ -143,16 +238,16 @@ a:hover {
 }
 
 :is(.primary-button, .secondary-button):disabled {
-  color: #5c6875;
-  background: #e3e7eb;
-  border-color: #e3e7eb;
+  color: var(--off-ink);
+  background: var(--off);
+  border-color: var(--off);
   cursor: default;
 }
 
 .text-button {
   min-height: 32px;
   padding: 4px 0;
-  color: var(--sign);
+  color: var(--accent);
   background: none;
   border: 0;
   text-decoration: underline;
@@ -161,12 +256,12 @@ a:hover {
 }
 
 .text-button:hover:not(:disabled) {
-  color: var(--sign-deep);
+  color: var(--accent-deep);
   text-decoration-thickness: 2px;
 }
 
 .text-button:disabled {
-  color: #66727f;
+  color: var(--off-ink);
   text-decoration: none;
   cursor: default;
 }
@@ -181,7 +276,7 @@ a:hover {
   min-height: 56px;
   padding: 8px 16px;
   color: #ffffff;
-  background: var(--sign);
+  background: var(--head);
 }
 
 .site-header :focus-visible {
@@ -246,14 +341,20 @@ a:hover {
 }
 
 .sign-button:hover:not(:disabled) {
-  color: var(--sign);
+  color: var(--head);
   background: #ffffff;
 }
 
 .sign-button:disabled {
-  color: #c3d2e8;
+  color: rgb(255 255 255 / 0.8);
   border: 2px dashed rgb(255 255 255 / 0.4);
   cursor: default;
+}
+
+/* Next to each other also where the header wraps. */
+.header-buttons {
+  display: flex;
+  gap: 10px;
 }
 
 /* Workspace. Stacked by default, three columns further down. */
@@ -340,8 +441,7 @@ body.is-reading .file-button {
 }
 
 .rail-title,
-.sheet-title,
-.own-title {
+.sheet-title {
   font-size: 1.25rem;
 }
 
@@ -378,7 +478,7 @@ body.is-reading .file-button {
   height: 18px;
   margin: 0;
   place-self: center;
-  accent-color: var(--sign);
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
@@ -407,6 +507,7 @@ body.is-reading .file-button {
 
 /* The course on the sheet has the sheet's colour, as if it were a tab of it. */
 .row.is-viewed {
+  color: var(--tarmac-ink);
   background: var(--tarmac);
 }
 
@@ -415,7 +516,7 @@ body.is-reading .file-button {
 }
 
 .is-viewed .row-count {
-  color: var(--ink);
+  color: var(--tarmac-ink);
 }
 
 .row-shared {
@@ -432,7 +533,7 @@ body.is-reading .file-button {
   width: 14px;
   height: 14px;
   background: var(--marker);
-  border: 2px solid var(--ink);
+  border: 2px solid var(--marker-ink);
 }
 
 .row-own::before {
@@ -464,7 +565,7 @@ body.is-reading .file-button {
 .cup-name .row-count {
   font-family: var(--text);
   font-weight: 600;
-  color: var(--sign);
+  color: var(--accent);
 }
 
 .cup-name:has(.cup-chosen:not([hidden])) {
@@ -489,6 +590,7 @@ body.is-reading .file-button {
 /* Sheet */
 
 .middle {
+  color: var(--tarmac-ink);
   background: var(--tarmac);
 }
 
@@ -505,7 +607,7 @@ body.is-reading .file-button {
 }
 
 .sheet-head .text-button {
-  color: var(--sign-deep);
+  color: var(--tarmac-ink);
 }
 
 .sheet-count {
@@ -552,31 +654,31 @@ body.is-reading .file-button {
 }
 
 .tile:hover {
-  outline: 2px solid var(--ink);
+  outline: 2px solid var(--tarmac-ink);
   outline-offset: 2px;
 }
 
 .tile:has(.tile-input:checked) {
-  outline: 4px solid var(--sign);
+  outline: 4px solid var(--selection);
   outline-offset: 2px;
 }
 
 .tile:has(.tile-input:focus-visible),
 .by-key .tile:has(.tile-input:focus) {
-  outline: 4px solid var(--sign);
+  outline: 4px solid var(--selection);
   outline-offset: 2px;
-  box-shadow: 0 0 0 9px #ffffff, 0 0 0 12px var(--ink);
+  box-shadow: 0 0 0 9px var(--tarmac), 0 0 0 12px var(--tarmac-ink);
   z-index: 1;
 }
 
 .tile.is-target {
-  outline: 4px dashed var(--ink);
+  outline: 4px dashed var(--tarmac-ink);
   outline-offset: 2px;
   background: var(--marker);
 }
 
 .stage-viewport.is-target {
-  outline: 6px dashed var(--ink);
+  outline: 6px dashed var(--tarmac-ink);
   outline-offset: -6px;
 }
 
@@ -603,7 +705,7 @@ body.is-reading .file-button {
   position: relative;
   height: clamp(240px, 46dvh, 420px);
   overflow: hidden;
-  background: var(--tarmac);
+  background: var(--stage);
   cursor: ew-resize;
   touch-action: pan-y pinch-zoom;
   user-select: none;
@@ -624,7 +726,7 @@ body.is-reading .file-button {
   font-family: var(--signs);
   font-weight: 700;
   color: #ffffff;
-  background: var(--sign);
+  background: var(--tag);
   border-radius: 4px;
   pointer-events: none;
 }
@@ -648,7 +750,7 @@ body.is-reading .file-button {
 }
 
 .stage:has(.stage-slider:focus-visible) .kerb {
-  outline: 3px solid var(--sign);
+  outline: 3px solid var(--tarmac-ink);
   outline-offset: 2px;
 }
 
@@ -683,18 +785,186 @@ body.is-reading .file-button {
   width: 100%;
   height: 28px;
   margin: 0;
-  accent-color: var(--sign);
+  accent-color: var(--accent);
 }
 
 .stage-slider:focus-visible {
   outline: none;
 }
 
+.caption-look {
+  font-weight: 600;
+}
+
+/* Look and own image share one place, as tabs. */
+
+.tools {
+  border-top: 1px solid var(--line);
+}
+
+.tabs {
+  display: flex;
+  gap: 20px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  min-height: 38px;
+  margin-bottom: -1px;
+  padding: 6px 0 3px;
+  font-family: var(--signs);
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 4px solid transparent;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--ink);
+}
+
+.tab[aria-selected="true"] {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+}
+
+.look {
+  padding: 8px 16px 10px;
+}
+
+.look-fields {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.look-names {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.look-name {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  padding: 3px 2px 4px;
+  line-height: 1.2;
+  text-align: center;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.look-name input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.look-name canvas {
+  width: 100%;
+  height: 40px;
+  object-fit: contain;
+}
+
+.look-name:hover {
+  background: var(--hover);
+}
+
+.look-name:has(:checked) {
+  font-weight: 600;
+  background: var(--hover);
+  border-color: var(--accent);
+}
+
+.look-name:has(:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.look-sliders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+}
+
+.look-slider {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 3ch;
+  align-items: center;
+  gap: 10px;
+}
+
+.look-slider input {
+  width: 100%;
+  height: 28px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.look-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.look-scope {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+.look-scope label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.look-scope input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.look-note {
+  min-height: 34px;
+  padding-top: 6px;
+  font-weight: 600;
+}
+
+.look-fields:disabled {
+  color: var(--off-ink);
+}
+
+.look-fields:disabled :is(input, label),
+.look-slider:has(:disabled) {
+  color: var(--off-ink);
+  cursor: default;
+}
+
+.look-fields:disabled canvas {
+  opacity: 0.5;
+}
+
 .own {
   display: grid;
   gap: 8px;
-  padding: 14px 16px 16px;
-  border-top: 1px solid var(--line);
+  padding: 12px 16px;
 }
 
 .own-text {
@@ -710,6 +980,7 @@ body.is-reading .file-button {
 /* Result */
 
 .result {
+  color: var(--ink);
   display: grid;
   gap: 12px;
   padding: 20px 16px;
@@ -726,12 +997,13 @@ body.is-reading .file-button {
 }
 
 .result.is-old .primary-button {
-  color: var(--sign);
+  color: var(--accent);
   background: var(--paper);
-  border-color: var(--sign);
+  border-color: var(--accent);
 }
 
-.result.is-old .primary-button:hover {
+.result.is-old .primary-button:hover:not(:disabled) {
+  color: var(--accent);
   background: var(--hover);
 }
 
@@ -779,8 +1051,8 @@ body.is-reading .file-button {
   gap: 8px 16px;
   max-height: 34dvh;
   padding: 10px 16px;
-  color: #ffffff;
-  background: #a5161d;
+  color: var(--alert-ink);
+  background: var(--alert);
   overflow-y: auto;
 }
 
@@ -798,20 +1070,20 @@ body.is-reading .file-button {
   padding: 0;
   font-size: 1.375rem;
   line-height: 1;
-  color: #ffffff;
+  color: inherit;
   background: none;
-  border: 2px solid rgb(255 255 255 / 0.7);
+  border: 2px solid currentcolor;
   border-radius: 6px;
   cursor: pointer;
 }
 
 .alert-close:hover {
-  color: #a5161d;
-  background: #ffffff;
+  color: var(--alert);
+  background: var(--alert-ink);
 }
 
 .alert-row :focus-visible {
-  outline-color: #ffffff;
+  outline-color: var(--alert-ink);
 }
 
 .action-bar {
@@ -846,11 +1118,11 @@ body.is-reading .file-button {
   width: 18px;
   height: 18px;
   margin: 0;
-  accent-color: var(--sign);
+  accent-color: var(--accent);
 }
 
 .model-fieldset:disabled .model-option {
-  color: #66727f;
+  color: var(--off-ink);
   cursor: default;
 }
 
@@ -894,19 +1166,19 @@ body.is-reading .file-button {
   border: 0;
   border-radius: 5px;
   overflow: hidden;
-  background: #d9dfe5;
+  background: var(--line);
 }
 
 .pack-progress::-webkit-progress-bar {
-  background: #d9dfe5;
+  background: var(--line);
 }
 
 .pack-progress::-webkit-progress-value {
-  background: var(--sign);
+  background: var(--accent);
 }
 
 .pack-progress::-moz-progress-bar {
-  background: var(--sign);
+  background: var(--accent);
 }
 
 .foreground-note {
@@ -914,19 +1186,82 @@ body.is-reading .file-button {
   color: var(--muted);
 }
 
-/* Help */
+/* Help and Settings */
 
 .help {
   width: min(680px, 100% - 32px);
   max-height: min(800px, 100dvh - 32px);
   padding: 20px 24px 28px;
+  color: var(--ink);
+  background: var(--paper);
   border: 0;
   border-radius: 8px;
   overflow: auto;
 }
 
 .help::backdrop {
-  background: rgb(22 32 43 / 0.6);
+  background: rgb(0 0 0 / 0.6);
+}
+
+/* Every change shows on the page at once, so the page stays in sight. */
+.settings {
+  width: min(400px, 100% - 24px);
+  margin: 64px 12px auto auto;
+  padding: 16px 20px 20px;
+  border: 1px solid var(--line-strong);
+  box-shadow: 0 6px 30px rgb(0 0 0 / 0.45);
+}
+
+.settings::backdrop {
+  background: none;
+}
+
+.setting {
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.setting legend {
+  padding: 0;
+  font-family: var(--signs);
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+
+.setting-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+
+.setting label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  cursor: pointer;
+}
+
+.setting [type="radio"] {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.setting [type="color"] {
+  width: 52px;
+  height: 32px;
+  padding: 2px;
+  background: var(--paper);
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.settings .text-button {
+  margin-top: 14px;
 }
 
 .help-head {
@@ -940,7 +1275,7 @@ body.is-reading .file-button {
   padding: 10px 14px;
   font-weight: 600;
   background: var(--hover);
-  border-left: 6px solid var(--sign);
+  border-left: 6px solid var(--accent);
 }
 
 .help-heading {
@@ -971,7 +1306,7 @@ body.is-reading .file-button {
   font-family: var(--signs);
   font-size: 1.375rem;
   font-weight: 700;
-  color: var(--ink);
+  color: var(--marker-ink);
   background: var(--marker);
   border-radius: 6px;
 }
@@ -987,7 +1322,7 @@ body.is-reading .file-button {
     padding-bottom: 20px;
   }
 
-  .help-button {
+  .header-buttons {
     margin-left: auto;
   }
 
@@ -1063,14 +1398,27 @@ body.is-reading .file-button {
     overscroll-behavior: contain;
   }
 
+  .middle {
+    scrollbar-gutter: stable;
+  }
+
   /* Even a short sheet can be scrolled past a finished pack. */
   .sheet {
     min-height: 100%;
   }
 
+  /* sheet.ts places the textures itself where this is set. */
   .tiles {
-    flex-wrap: wrap;
+    --packed: 1;
+    display: block;
+    position: relative;
+    margin: 14px 16px 22px;
+    padding: 0;
     overflow: visible;
+  }
+
+  .tiles .tile {
+    position: absolute;
   }
 
   .stage {
@@ -1143,8 +1491,8 @@ body.is-reading .file-button {
 
   .is-start .file-button,
   .is-start .file-button:hover:not(:disabled) {
-    color: var(--sign);
-    background: #ffffff;
+    color: var(--call-ink);
+    background: var(--call);
   }
 
   .is-start .file-button:hover {

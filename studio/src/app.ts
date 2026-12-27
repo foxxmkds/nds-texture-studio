@@ -1,13 +1,16 @@
 import { demoTexture } from './demo.ts'
 import { loadAssets, readGame, readOwn, Scaler, WorkerError, type Assets, type Choice } from './engine.ts'
+import { hasTint, isPlain, lookNames, sameLook, starts, tint, type Look } from './look.ts'
+import { LookPanel } from './look-panel.ts'
 import { courses, sharedGroup } from './mkds.ts'
 import type { OwnFile, OwnTexture } from './own.ts'
 import { encodeTexture, makeKey, maxOwn, MiB, residentBudget, type Pack } from './pack.ts'
 import { Rail } from './rail.ts'
+import { SettingsWindow } from './settings-window.ts'
 import { Sheet } from './sheet.ts'
 import { Stage } from './stage.ts'
 import type { RomTexture } from './textures.ts'
-import type { Game } from './worker.ts'
+import type { Dress, Game } from './worker.ts'
 
 const MAX_ROM_BYTES = 512 * 1024 * 1024
 const MAX_MADE_BYTES = 64 * MiB
@@ -36,6 +39,7 @@ const stage = new Stage(byId<HTMLElement>('stage'))
 const captionMain = byId<HTMLElement>('stage-caption-main')
 const captionSize = byId<HTMLElement>('stage-caption-size')
 const captionGuess = byId<HTMLElement>('stage-caption-guess')
+const captionLook = byId<HTMLElement>('stage-caption-look')
 
 const middleEl = byId<HTMLElement>('middle')
 const sheetEl = middleEl.querySelector<HTMLElement>('.sheet')!
@@ -50,6 +54,10 @@ const ownRowEl = byId<HTMLElement>('own-row')
 const viewOwnBtn = byId<HTMLButtonElement>('view-own')
 const ownCountEl = byId<HTMLElement>('own-count')
 
+const toolsEl = byId<HTMLElement>('tools')
+const lookTab = byId<HTMLButtonElement>('look-tab')
+const ownTab = byId<HTMLButtonElement>('own-tab')
+const lookEl = byId<HTMLElement>('look')
 const ownEl = byId<HTMLElement>('own')
 const ownTextEl = byId<HTMLElement>('own-text')
 const ownInput = byId<HTMLInputElement>('own-input')
@@ -61,7 +69,7 @@ const ownManyInput = byId<HTMLInputElement>('own-many-input')
 const addManyBtn = byId<HTMLButtonElement>('add-many')
 const removeAllOwnBtn = byId<HTMLButtonElement>('remove-all-own')
 const helpEl = byId<HTMLDialogElement>('help')
-const helpStatusEl = byId<HTMLElement>('help-status')
+const settingsEl = byId<HTMLDialogElement>('settings')
 const alertRowEl = byId<HTMLElement>('alert-row')
 const dropHintEl = byId<HTMLElement>('drop-hint')
 const railTitleEl = byId<HTMLElement>('rail-title')
@@ -128,7 +136,13 @@ let alertFrom: Element | null = null
 let unsaved = false
 let failedPreview: RomTexture | null = null
 let alertAbout: 'file' | 'preview' | 'pack' = 'file'
-/** Textures scaled with the current model. The oldest ones leave when they take too much memory. */
+/** The look of the pack, and textures that have one of their own. */
+let packLook: Look = starts.none
+const looks = new Map<string, Look>()
+/** The current texture with its look, as the stage shows it. */
+let dressed: { plain: Uint8Array<ArrayBuffer>; look: Look; png: Uint8Array<ArrayBuffer> } | null = null
+let tintTimer = 0
+/** Textures scaled with the current model, without a look. The oldest ones leave when they take too much memory. */
 const made = new Map<string, Uint8Array<ArrayBuffer>>()
 let madeBytes = 0
 const own = new Map<string, OwnTexture>()
@@ -148,6 +162,7 @@ const rail = new Rail(byId<HTMLElement>('course-list'), {
 const sheet = new Sheet(byId<HTMLElement>('tiles'), {
   image: key => own.get(key)?.png ?? made.get(key),
   isOwn: key => own.has(key),
+  tint: (pixels, texture) => tint(pixels, lookOf(texture), hasPlants(texture)),
   pick(texture) {
     clearFileAlert()
     showTexture(texture)
@@ -156,6 +171,60 @@ const sheet = new Sheet(byId<HTMLElement>('tiles'), {
     if (failedPreview === texture && current === texture) void scaleCurrent()
   },
 })
+
+const lookPanel = new LookPanel(lookEl, {
+  change: look => changeLook(() => {
+    if (current && looks.has(current.key)) looks.set(current.key, look)
+    else packLook = look
+  }),
+  scope: one => changeLook(() => {
+    if (!current) return
+    if (one) looks.set(current.key, packLook)
+    else looks.delete(current.key)
+  }),
+})
+
+const lookOf = ({ key }: RomTexture) => looks.get(key) ?? packLook
+/** Yoshi, Luigi and green shells are as green as grass, but they are not. */
+const hasPlants = ({ groups }: RomTexture) => !groups.includes(sharedGroup)
+const dressOf = (texture: RomTexture): Dress | undefined => {
+  const look = lookOf(texture)
+  return isPlain(look) ? undefined : { look, plants: hasPlants(texture) }
+}
+
+function changeLook(act: () => void) {
+  if (packing || !current) return
+  const before = lookOf(current)
+  act()
+  updateLook()
+  const now = lookOf(current)
+  if (sameLook(before, now)) return
+  selectionChanged()
+  if (!previewAbort) void scaleCurrent() // Otherwise it is being upscaled and gets its look afterwards.
+  // The sheet shows colours only. Many small steps of a slider become one.
+  clearTimeout(tintTimer)
+  const { key } = current
+  const one = looks.has(key) || !sameLook(packLook, now)
+  tintTimer = window.setTimeout(() => (one ? sheet.refresh(key) : sheet.refreshScaled()), before.name === now.name ? 120 : 0)
+}
+
+function updateLook() {
+  if (!current) return
+  const mine = own.has(current.key)
+  const one = looks.has(current.key)
+  const look = lookOf(current)
+  lookPanel.show({ texture: current, look, plants: hasPlants(current), one, mine, disabled: packing })
+  captionLook.hidden = !one || mine
+  captionLook.textContent = `Has its own look: ${lookNames[look.name]}`
+}
+
+function showTab(tab: HTMLButtonElement) {
+  for (const [button, panel] of [[lookTab, lookEl], [ownTab, ownEl]] as const) {
+    button.setAttribute('aria-selected', String(button === tab))
+    button.tabIndex = button === tab ? 0 : -1
+    panel.hidden = button !== tab
+  }
+}
 
 const memoryAdvice =
   'The browser stopped the upscaler, probably because memory ran out. Close other tabs, choose fewer courses or use Fast.'
@@ -180,11 +249,11 @@ function formatBytes(bytes: number): string {
   return `${Math.max(1, Math.round(bytes / 1000))} KB`
 }
 
-function packFilename(g: Game, model: Choice): string {
-  const suffix = model === 'quality' ? 'best-quality' : 'fast'
-  if (g.mkds) return `mario-kart-ds-${suffix}-4x.zip`
+function packFilename(g: Game, model: Choice, look: Look): string {
+  const suffix = `${model === 'quality' ? 'best-quality' : 'fast'}-4x${hasTint(look) ? `-${look.name}` : ''}`
+  if (g.mkds) return `mario-kart-ds-${suffix}.zip`
   const code = g.code.toLowerCase().replace(/[^a-z0-9]/g, '') || 'game'
-  return `ds-${code}-${suffix}-4x.zip`
+  return `ds-${code}-${suffix}.zip`
 }
 
 function beforeUnload(e: BeforeUnloadEvent) {
@@ -204,7 +273,7 @@ function showAlert(message: string, about: typeof alertAbout = 'file') {
   alertEl.textContent = message.replaceAll(' × ', '\u00a0×\u00a0')
   alertAbout = about
   if (!message) return
-  tellHelp(message)
+  tellDialog(message)
   alertRowEl.scrollIntoView({ block: 'nearest' })
 }
 
@@ -213,9 +282,12 @@ function clearFileAlert() {
   if (alertAbout === 'file') showAlert('')
 }
 
-/** While Help is open, nothing outside it can be read or heard. */
-function tellHelp(message: string) {
-  if (helpEl.open) helpStatusEl.textContent = message
+/** While Help or Settings is open, nothing outside it can be read or heard. */
+const openDialog = () => [helpEl, settingsEl].find(dialog => dialog.open)
+const dialogStatus = (dialog: HTMLDialogElement) => dialog.querySelector<HTMLElement>('.help-status')!
+function tellDialog(message: string) {
+  const dialog = openDialog()
+  if (dialog) dialogStatus(dialog).textContent = message
 }
 
 /** Files are being read: a game, own images, or a folder that is still being opened. */
@@ -264,7 +336,7 @@ function updateActionBar() {
     actionSummaryEl.textContent = !game ? '' : game.mkds ? 'Tick at least one course' : `Tick ${ALL_GROUP} to make a pack`
     return
   }
-  const toScale = selection.filter(t => !own.has(t.key))
+  const toScale = selection.filter(t => !own.has(t.key) && !made.has(t.key))
   const parts = [plural(selection.length, 'texture')]
   if (own.size) parts.push(`${own.size} of them yours`)
   const est = toScale.length ? scaler?.estimate(toScale) : undefined
@@ -290,6 +362,7 @@ function setControlsDisabled(disabled: boolean) {
   removeOwnBtn.disabled = disabled
   removeAllOwnBtn.disabled = disabled
   addManyBtn.disabled = disabled
+  updateLook()
 }
 
 /** The finished pack stays until it is saved, but another one can be started. */
@@ -324,6 +397,7 @@ function showTexture(texture: RomTexture) {
   captionMain.textContent = texture.name
   captionSize.textContent = `${width} × ${height}`
   captionGuess.hidden = texture.pairing !== 'name'
+  updateLook()
   stage.setOriginal(texture, scaler ? 'scaling' : loadingAssets ? 'waiting' : 'failed')
   void scaleCurrent()
 }
@@ -360,12 +434,11 @@ function keep(key: string, png: Uint8Array<ArrayBuffer>) {
   }
 }
 
-/** With another model or game, all of them are wrong. A new pack only starts afresh, so the texture on the stage stays. */
-function forgetMade(keepCurrent = false) {
-  const png = keepCurrent && current ? made.get(current.key) : undefined
+/** With another model or game, all of them are wrong. */
+function forgetMade() {
   made.clear()
   madeBytes = 0
-  if (png) keep(current!.key, png)
+  dressed = null
 }
 
 /** The divider stops in the middle of what the sign leaves free. */
@@ -373,6 +446,43 @@ function startSplit(): number {
   const sign = introEl.getBoundingClientRect()
   const beside = getComputedStyle(introEl).position === 'absolute' ? sign.right / innerWidth : 0
   return (1 + beside) / 2
+}
+
+/** The upscaled texture with its look, as it goes into the pack. */
+async function finish(texture: RomTexture, plain: Uint8Array<ArrayBuffer>, by: Scaler): Promise<Uint8Array<ArrayBuffer>> {
+  const dress = dressOf(texture)
+  if (!dress) return plain
+  const { look } = dress
+  if (dressed?.plain === plain && sameLook(dressed.look, look)) return dressed.png
+  const png = await by.dress(texture, plain, dress, { first: true })
+  if (texture === current) dressed = { plain, look, png }
+  return png
+}
+
+/** A slider can move faster than the look is made. Then only its last position follows. */
+let finishing = false
+let finishAgain = false
+
+/** Shows the upscaled texture with its look. Returns false if something else came first. */
+async function showFinished(texture: RomTexture, by: Scaler): Promise<boolean> {
+  if (finishing) {
+    finishAgain = true
+    return false
+  }
+  finishing = true
+  try {
+    const plain = made.get(texture.key)
+    if (!plain) return false
+    const look = lookOf(texture)
+    const png = await finish(texture, plain, by)
+    if (texture !== current || own.has(texture.key) || made.get(texture.key) !== plain) return false
+    return await stage.setUpscaled(png, hasTint(look) ? `4×, ${lookNames[look.name]}` : '4×')
+  } finally {
+    finishing = false
+    const again = finishAgain && !previewAbort // A texture that is being upscaled comes here by itself.
+    finishAgain = false
+    if (again) void scaleCurrent()
+  }
 }
 
 async function scaleCurrent() {
@@ -384,23 +494,26 @@ async function scaleCurrent() {
   updateOwn()
   if (!texture) return
   const mine = own.get(texture.key)
-  const ready = mine?.png ?? made.get(texture.key)
-  if (ready) {
-    if (await stage.setUpscaled(ready, mine ? 'Yours' : '4×')) previewWorked()
+  if (mine) {
+    if (await stage.setUpscaled(mine.png, 'Yours')) previewWorked()
     return
   }
   if (!activeScaler) return
   const controller = new AbortController()
-  previewAbort = controller
-  stage.setPending('scaling')
   try {
-    const png = await activeScaler.scale(texture, { first: true, signal: controller.signal })
-    if (seq !== previewSeq || controller.signal.aborted || scaler !== activeScaler) return
-    keep(texture.key, png)
-    sheet.refresh(texture.key)
-    updateOwn()
-    await stage.setUpscaled(png)
-    previewWorked()
+    const fresh = !made.has(texture.key)
+    if (fresh) {
+      previewAbort = controller
+      stage.setPending('scaling')
+      const png = await activeScaler.scale(texture, { first: true, signal: controller.signal })
+      if (seq !== previewSeq || controller.signal.aborted || scaler !== activeScaler) return
+      previewAbort = null
+      keep(texture.key, png)
+      sheet.refresh(texture.key)
+      updateOwn()
+    }
+    if (await showFinished(texture, activeScaler)) previewWorked()
+    if (!fresh) return
     if (!game) stage.reveal(startSplit())
     if (!packing) updateActionBar()
   } catch (err) {
@@ -467,6 +580,8 @@ function applyGame(loaded: Game) {
   outdateResult()
   note = ''
   forgetMade()
+  packLook = starts.none
+  looks.clear()
   // A key is the fingerprint of the original, so an own image still fits when the new game has that texture.
   const keys = new Set(loaded.textures.map(t => t.key))
   const lost = [...own.keys()].filter(key => !keys.has(key))
@@ -484,7 +599,7 @@ function applyGame(loaded: Game) {
   coursesPanelEl.hidden = false
   railHintEl.hidden = !loaded.mkds
   middleEl.hidden = false
-  ownEl.hidden = false
+  toolsEl.hidden = false
   actionBarEl.hidden = false
   stage.setCover(false)
   gameTitleEl.textContent = loaded.mkds ? 'Mario Kart DS' : loaded.title.trim() || loaded.code || 'Nintendo DS game'
@@ -528,6 +643,7 @@ function ownChanged(keys: string[]) {
     }
   } else for (const key of keys) sheet.refresh(key)
   if (current && keys.includes(current.key)) {
+    updateLook()
     stage.setOriginal(current, scaler ? 'scaling' : loadingAssets ? 'waiting' : 'failed')
     void scaleCurrent()
   }
@@ -589,6 +705,7 @@ async function readOwnDrops(forGame: Game) {
       if (!texturesOf(viewed).includes(only)) viewGroup(OWN_GROUP, only)
       else if (only !== current) showTexture(only)
       sheet.select(only.key)
+      showTab(ownTab) // It says what happens with the image.
     }
   }
   updateReading()
@@ -666,6 +783,8 @@ function showResult(
   packChoice: Choice,
   chosenGroups: string[],
   selection: RomTexture[],
+  look: Look,
+  special: number,
 ) {
   dismissResult()
   resultHasOwn = own.size > 0
@@ -673,9 +792,13 @@ function showResult(
   resultUrl = URL.createObjectURL(blob)
   unsaved = true
   savePackLink.href = resultUrl
-  savePackLink.download = packFilename(packGame, packChoice)
+  savePackLink.download = packFilename(packGame, packChoice, look)
   savePackLink.textContent = `Save texture pack (${formatBytes(pack.zip.byteLength)})`
-  resultSummaryEl.textContent = `${gameTitleEl.textContent}, ${packChoice === 'quality' ? 'Best quality' : 'Fast'}, ${plural(pack.textures, 'texture')}: ${chosenGroups.join(', ')}`
+  const facts = [packChoice === 'quality' ? 'Best quality' : 'Fast']
+  if (hasTint(look)) facts.push(lookNames[look.name])
+  else if (look.detail) facts.push('more detail')
+  if (special) facts.push(`${plural(special, 'texture')} with ${special === 1 ? 'its' : 'their'} own look`)
+  resultSummaryEl.textContent = `${gameTitleEl.textContent}, ${facts.join(', ')}, ${plural(pack.textures, 'texture')}: ${chosenGroups.join(', ')}`
 
   const guessed = selection.filter(t => t.pairing === 'name' && !own.has(t.key)).length
   resultGuessedEl.hidden = guessed === 0
@@ -720,7 +843,7 @@ function showResult(
   resultEl.hidden = false
   middleEl.scrollTop = 0
   resultEl.scrollIntoView({ block: 'nearest' })
-  if (helpEl.open) tellHelp('Your texture pack is ready. Close Help to save it.')
+  if (openDialog()) tellDialog(`Your texture pack is ready. Close ${helpEl.open ? 'Help' : 'Settings'} to save it.`)
   else resultHeadingEl.focus()
 }
 
@@ -743,9 +866,9 @@ async function startPack() {
   const total = selection.length
   const chosenGroups = rail.groups.filter(g => rail.selected.has(g))
   if (own.size) chosenGroups.push(own.size === 1 ? '1 image of yours' : `${own.size} images of yours`)
-  const toScale = selection.filter(t => !own.has(t.key))
-  forgetMade(true) // The sheet shows this pack as it grows.
-  sheet.refreshScaled()
+  const toScale = selection.filter(t => !own.has(t.key) && !made.has(t.key))
+  const look = packLook
+  const special = selection.filter(t => looks.has(t.key) && !own.has(t.key) && !sameLook(looks.get(t.key)!, look)).length
   sheet.setWaiting(new Set(toScale.map(t => t.key)))
   const packGame = game
   const packChoice = choice
@@ -768,6 +891,8 @@ async function startPack() {
     const pack = await activeScaler.pack(selection, {
       signal: controller.signal,
       own,
+      ready: key => made.get(key),
+      dress: dressOf,
       made(texture, png) {
         keep(texture.key, png)
         sheet.setDone(texture.key)
@@ -787,7 +912,7 @@ async function startPack() {
       announce(note)
       return
     }
-    showResult(pack, packGame, packChoice, chosenGroups, selection)
+    showResult(pack, packGame, packChoice, chosenGroups, selection, look, special)
     announce('Your texture pack is ready.')
   } catch (err) {
     if (controller.signal.aborted || isAbort(err)) {
@@ -883,6 +1008,7 @@ retryBtn.addEventListener('click', () => {
 viewOwnBtn.addEventListener('click', () => {
   clearFileAlert()
   viewGroup(OWN_GROUP)
+  showTab(ownTab)
   showSheetPlace()
 })
 
@@ -940,23 +1066,53 @@ saveOriginalBtn.addEventListener('click', () => {
 })
 
 saveScaledBtn.addEventListener('click', () => {
-  const png = current && (own.get(current.key)?.png ?? made.get(current.key))
-  if (current && png) savePng(current.key, png)
+  const texture = current
+  if (!texture) return
+  const mine = own.get(texture.key)
+  const plain = made.get(texture.key)
+  if (mine) savePng(texture.key, mine.png)
+  else if (plain && scaler) void finish(texture, plain, scaler).then(png => savePng(texture.key, png), err => {
+    if (isAbort(err)) return
+    console.error(err)
+    showAlert('The PNG could not be made. Try again.', 'preview')
+  })
 })
 
-byId<HTMLButtonElement>('open-help').addEventListener('click', () => helpEl.showModal())
-byId<HTMLButtonElement>('close-help').addEventListener('click', () => helpEl.close())
-// A click on the area around it closes it. Selecting text that ends there does not.
-const besideHelp = (e: MouseEvent) => {
-  const { left, right, top, bottom } = helpEl.getBoundingClientRect()
-  return e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom
+for (const tab of [lookTab, ownTab]) {
+  tab.addEventListener('click', () => showTab(tab))
+  tab.addEventListener('keydown', e => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return
+    e.preventDefault()
+    const next = e.key === 'Home' ? lookTab : e.key === 'End' ? ownTab : tab === lookTab ? ownTab : lookTab
+    showTab(next)
+    next.focus()
+  })
 }
-let pressedBesideHelp = false
-helpEl.addEventListener('pointerdown', e => { pressedBesideHelp = besideHelp(e) })
-helpEl.addEventListener('click', e => { if (e.target === helpEl && e.detail > 0 && pressedBesideHelp && besideHelp(e)) helpEl.close() })
-helpEl.addEventListener('close', () => {
-  if (helpStatusEl.textContent && !resultEl.hidden && unsaved) resultHeadingEl.focus()
-  helpStatusEl.textContent = ''
+
+for (const dialog of [helpEl, settingsEl]) {
+  byId<HTMLButtonElement>(`open-${dialog.id}`).addEventListener('click', () => dialog.showModal())
+  byId<HTMLButtonElement>(`close-${dialog.id}`).addEventListener('click', () => dialog.close())
+  // A click on the area around it closes it. Selecting text that ends there does not.
+  const beside = (e: MouseEvent) => {
+    const { left, right, top, bottom } = dialog.getBoundingClientRect()
+    return e.clientX < left || e.clientX > right || e.clientY < top || e.clientY > bottom
+  }
+  let pressedBeside = false
+  dialog.addEventListener('pointerdown', e => { pressedBeside = beside(e) })
+  dialog.addEventListener('click', e => { if (e.target === dialog && e.detail > 0 && pressedBeside && beside(e)) dialog.close() })
+  dialog.addEventListener('close', () => {
+    const status = dialogStatus(dialog)
+    if (status.textContent && !resultEl.hidden && unsaved) resultHeadingEl.focus()
+    status.textContent = ''
+  })
+}
+
+const sizes: Record<string, number> = { small: 0.5, medium: 1, large: 1.5 }
+new SettingsWindow(byId<HTMLElement>('settings-fields'), byId<HTMLButtonElement>('reset-settings'), () => {
+  const page = document.documentElement
+  stage.recolour()
+  sheet.setSize(sizes[page.dataset.size!])
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = getComputedStyle(page).getPropertyValue('--head').trim()
 })
 
 modelFieldset.addEventListener('change', e => {
